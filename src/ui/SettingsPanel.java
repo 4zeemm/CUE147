@@ -87,7 +87,6 @@ public class SettingsPanel extends ScreenPanel {
     private final JTextField clubPhone = Theme.field(20);
     private final JSpinner openSpinner = Theme.timeSpinner(10, 0);
     private final JSpinner closeSpinner = Theme.timeSpinner(23, 30);
-    private final JSpinner alarmMinutes = Theme.styleSpinner(new JSpinner(new SpinnerNumberModel(60, 0, 600, 5)));
 
     public SettingsPanel(MainFrame frame) {
         super(frame);
@@ -313,10 +312,7 @@ public class SettingsPanel extends ScreenPanel {
         Theme.addRow(form, 1, "Phone", clubPhone);
         Theme.addRow(form, 2, "Opening time", openSpinner);
         Theme.addRow(form, 3, "Closing time", closeSpinner);
-        Theme.addRow(form, 4, "Game alarm after (minutes)", alarmMinutes);
-        Theme.addRow(form, 5, "", Theme.label("The club name and phone are printed at the top of every bill.", Theme.SMALL, Theme.MUTED));
-        Theme.addRow(form, 6, "", Theme.label("The alarm rings when a game has run this long. 0 = no alarm.", Theme.SMALL, Theme.MUTED));
-        alarmMinutes.setName("alarmMinutes");
+        Theme.addRow(form, 4, "", Theme.label("The club name and phone are printed at the top of every bill.", Theme.SMALL, Theme.MUTED));
         return tab(form,
                 Theme.button("Save", Theme.GREEN, e -> {
                     try {
@@ -324,7 +320,6 @@ public class SettingsPanel extends ScreenPanel {
                         AppSettings.setClubPhone(clubPhone.getText().trim());
                         AppSettings.setOpenTime(Theme.timeText(openSpinner));
                         AppSettings.setCloseTime(Theme.timeText(closeSpinner));
-                        AppSettings.setGameAlarmMinutes(((Number) alarmMinutes.getValue()).intValue());
                         frame.setStatus("Club settings saved");
                         Theme.info(this, "Club settings saved on this computer.", "Settings");
                     } catch (InvalidInputException ex) {
@@ -339,7 +334,6 @@ public class SettingsPanel extends ScreenPanel {
         clubPhone.setText(AppSettings.getClubPhone());
         openSpinner.setValue(timeValue(AppSettings.getOpenTime(), 10, 0));
         closeSpinner.setValue(timeValue(AppSettings.getCloseTime(), 23, 30));
-        alarmMinutes.setValue(AppSettings.getGameAlarmMinutes());
     }
 
     /** Turns "18:30" into a value for a time spinner (or the default time if the text is wrong). */

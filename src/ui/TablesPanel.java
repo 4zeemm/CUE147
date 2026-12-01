@@ -7,7 +7,6 @@ import model.Bill;
 import model.Booking;
 import service.BookingSignal;
 import service.GameAlarm;
-import util.AppSettings;
 import model.Customer;
 import model.GameTable;
 import model.Price;
@@ -107,6 +106,7 @@ public class TablesPanel extends ScreenPanel {
         popup.add(menuItem("Start Game", () -> { GameTable t = need(); if (t != null) startGame(t); }));
         popup.add(menuItem("End Game", () -> { GameTable t = need(); if (t != null) endGame(t); }));
         popup.add(menuItem("Food & Drinks", () -> { GameTable t = need(); if (t != null) foodAndDrinks(t); }));
+        popup.add(menuItem("Set Timer", () -> { GameTable t = need(); if (t != null) setTimer(t); }));
         popup.addSeparator();
         popup.add(menuItem("Cancel Game (started by mistake)", () -> { GameTable t = need(); if (t != null) cancelGame(t); }));
         popup.add(menuItem("Adjust Start Time", () -> { GameTable t = need(); if (t != null) adjustStart(t); }));
@@ -222,7 +222,11 @@ public class TablesPanel extends ScreenPanel {
         // while a game runs, the second button adds food & drinks; otherwise it shows the details
         RoundButton details = t.isOccupied() ? Theme.button("Food & Drinks", Theme.BLUE, e -> foodAndDrinks(t))
                 : Theme.button("Details", Theme.BLUE, e -> showDetails(t));
-        for (RoundButton b : new RoundButton[]{start, details}) {
+        RoundButton[] row = t.isOccupied()
+                ? new RoundButton[]{start, details, Theme.button("Timer", Theme.AMBER, e -> setTimer(t))}
+                : new RoundButton[]{start, details};
+        buttons.setLayout(new GridLayout(1, row.length, 8, 0));
+        for (RoundButton b : row) {
             b.setFont(Theme.SMALL.deriveFont(Font.BOLD));
             b.setBorder(new EmptyBorder(7, 4, 7, 4));
             buttons.add(b);
@@ -282,7 +286,6 @@ public class TablesPanel extends ScreenPanel {
     @Override
     public void tick() {
         LocalDateTime now = LocalDateTime.now();
-        int alarmMinutes = AppSettings.getGameAlarmMinutes();
         boolean flashOn = now.getSecond() % 2 == 0;     // the "booked soon" signal blinks every second
         for (GameTable t : shown) {
             JLabel label = timerLabels.get(t.getId());
@@ -291,13 +294,10 @@ public class TablesPanel extends ScreenPanel {
             if (t.isOccupied()) {
                 Duration d = Duration.between(t.getActiveStart(), now);
                 label.setText(String.format("Running: %02d:%02d:%02d", d.toHours(), d.toMinutesPart(), d.toSecondsPart()));
-                if (alarmMinutes > 0) {
-                    boolean up = GameAlarm.secondsLeft(t.getActiveStart(), now, alarmMinutes) <= 0;
-                    alarm.setText(GameAlarm.countdownText(t.getActiveStart(), now, alarmMinutes));
-                    alarm.setForeground(up ? Theme.RED : Theme.GOLD);
-                } else {
-                    alarm.setText(" ");
-                }
+                LocalDateTime endsAt = t.getTimerEndsAt();
+                alarm.setText(GameAlarm.countdownText(endsAt, now));
+                if (endsAt == null) alarm.setForeground(Theme.MUTED);
+                else alarm.setForeground(GameAlarm.secondsLeft(endsAt, now) <= 0 ? Theme.RED : Theme.GOLD);
             } else {
                 label.setText("Session: -");
                 alarm.setText(" ");
@@ -368,9 +368,11 @@ public class TablesPanel extends ScreenPanel {
         }
         try {
             CustomerPicker picker = new CustomerPicker();
+            JComboBox<String> timerBox = TimerChooser.combo();
             Customer customer = null;
             while (customer == null) {
-                int answer = JOptionPane.showConfirmDialog(this, new Object[]{"Who is playing on " + t.getName() + "?", picker},
+                int answer = JOptionPane.showConfirmDialog(this, new Object[]{"Who is playing on " + t.getName() + "?", picker,
+                                " ", "Timer (the alarm rings when it ends):", timerBox},
                         "Start Game", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
                 if (answer != JOptionPane.OK_OPTION) return;
                 customer = picker.getSelectedCustomer();
@@ -384,13 +386,15 @@ public class TablesPanel extends ScreenPanel {
                     + ".\nStart a game for " + customer.getName() + " anyway?", "Table Booked Soon")) {
                 return;
             }
-            sessionService.startSession(t, customer, frame.getUser());
+            int sessionId = sessionService.startSession(t, customer, frame.getUser());
+            int minutes = TimerChooser.minutesOf(timerBox);
+            if (minutes > 0) sessionService.setTimer(sessionId, minutes);
             selectedId = t.getId();
             refresh();
             frame.setStatus(t.getName() + " is now OCCUPIED");
             frame.refreshNotifications();
             Theme.info(this, "Game started on " + t.getName() + "\nPlayer: " + customer.getName() + "\nRate: "
-                    + Theme.money0(rate(t, customer.getGender())) + " / hour", "Game Started");
+                    + Theme.money0(rate(t, customer.getGender())) + " / hour\nTimer: " + service.GameAlarm.label(minutes), "Game Started");
         } catch (BusinessException e) {
             Theme.error(this, e.getMessage());
             refresh();
@@ -407,6 +411,33 @@ public class TablesPanel extends ScreenPanel {
         }
         FoodDrinksDialog.open(frame, t.getName(), t.getActivePlayer(), t.getActiveSessionId());
         frame.setStatus("Food & drinks updated for " + t.getName());
+    }
+
+    /** The staff choose (or change, or remove) the timer of a running game. It counts from now. */
+    private void setTimer(GameTable t) {
+        if (!t.isOccupied()) {
+            Theme.info(this, t.getName() + " has no running game. Start a game first.", "Set Timer");
+            return;
+        }
+        JComboBox<String> timerBox = TimerChooser.combo();
+        String current = service.GameAlarm.countdownText(t.getTimerEndsAt(), LocalDateTime.now());
+        int answer = JOptionPane.showConfirmDialog(this, new Object[]{"Timer for " + t.getName() + " (" + t.getActivePlayer() + ")",
+                        "Now: " + current, " ", "New timer, counted from now:", timerBox},
+                "Set Timer", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+        int minutes = TimerChooser.minutesOf(timerBox);
+        try {
+            LocalDateTime endsAt = sessionService.setTimer(t.getActiveSessionId(), minutes);
+            selectedId = t.getId();
+            refresh();
+            frame.setStatus(endsAt == null ? "Timer removed from " + t.getName()
+                    : "Timer on " + t.getName() + ": rings at " + endsAt.format(DateTimeFormatter.ofPattern("HH:mm")));
+        } catch (BusinessException e) {
+            Theme.error(this, e.getMessage());
+            refresh();
+        } catch (SQLException e) {
+            showDbError(e);
+        }
     }
 
     private void endGame(GameTable t) {
@@ -523,7 +554,7 @@ public class TablesPanel extends ScreenPanel {
     private String signatureOf(List<GameTable> tables, List<Booking> bookings) {
         StringBuilder sb = new StringBuilder();
         for (GameTable t : tables) {
-            sb.append(t.getId()).append(t.getName()).append(t.getType()).append(t.getStatus()).append(t.getActivePlayer()).append(t.getActiveStart()).append(';');
+            sb.append(t.getId()).append(t.getName()).append(t.getType()).append(t.getStatus()).append(t.getActivePlayer()).append(t.getActiveStart()).append(t.getTimerEndsAt()).append(';');
         }
         for (Booking b : bookings) sb.append('B').append(b.getId()).append(';');
         return sb.toString();

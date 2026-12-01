@@ -16,7 +16,7 @@ public class GameTableDAO {
      */
     public List<GameTable> findAll() throws SQLException {
         List<GameTable> list = new ArrayList<>();
-        String sql = "SELECT t.table_id, t.table_name, t.table_type, t.is_under_maintenance, s.session_id, s.start_time, c.name "
+        String sql = "SELECT t.table_id, t.table_name, t.table_type, t.is_under_maintenance, s.session_id, s.start_time, s.timer_ends_at, c.name "
                 + "FROM game_tables t "
                 + "LEFT JOIN sessions s ON s.table_id = t.table_id AND s.status = 'ACTIVE' "
                 + "LEFT JOIN customers c ON c.customer_id = s.customer_id "
@@ -30,6 +30,8 @@ public class GameTableDAO {
                 int sessionId = rs.getInt("session_id");   // 0 when there is no running session
                 if (sessionId > 0) {
                     t.setActiveSession(sessionId, rs.getTimestamp("start_time").toLocalDateTime(), rs.getString("name"));
+                    Timestamp timer = rs.getTimestamp("timer_ends_at");
+                    t.setTimerEndsAt(timer == null ? null : timer.toLocalDateTime());
                 }
                 list.add(t);
             }

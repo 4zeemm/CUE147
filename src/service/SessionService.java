@@ -73,6 +73,17 @@ public class SessionService {
         }
     }
 
+    /**
+     * Sets the timer of a running game: it rings this many minutes from now (0 = no timer).
+     * Returns when the timer ends (null = no timer).
+     */
+    public LocalDateTime setTimer(int sessionId, int minutes) throws SQLException, BusinessException {
+        if (minutes < 0 || minutes > 12 * 60) throw new BusinessException("The timer must be between 0 and 12 hours.");
+        LocalDateTime endsAt = GameAlarm.endsAt(LocalDateTime.now(), minutes);
+        if (!sessionDAO.setTimer(sessionId, endsAt)) throw new BusinessException("This game has already ended.");
+        return endsAt;
+    }
+
     public Bill endSession(int sessionId, User user) throws SQLException, BusinessException {
         return endSession(sessionId, LocalDateTime.now(), user);
     }

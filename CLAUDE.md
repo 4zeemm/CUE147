@@ -161,8 +161,9 @@ Phase 5: UI polish (FlatLaf, dashboard), installers and GitHub Actions.
   so it must always work on a freshly loaded bill (`BillDAO.findById` loads the items) - `CheckoutDialog.open` does this.
 - Local development MySQL lives in `~/cue147-mysql` (socket `~/cue147-mysql/mysql.sock`, root has no password locally).
 - After the phases (Dec 2026): staff do NOT get the Dashboard (`User.canViewDashboard`, staff start on Tables).
-  Game alarm: `service.GameAlarm` (rules) + `ui.GameAlarmWatcher` (MainFrame clock, any screen) + `ui.AlarmSound`
-  (generated beep); minutes per computer in Settings > Club Settings (`AppSettings.getGameAlarmMinutes`, 0 = off).
+  Game timer is set MANUALLY per game (no automatic timer): Timer list in Start Game, Timer button / Set Timer on a
+  running game, "Set new timer" in the alarm window. Stored in `sessions.timer_ends_at` (V006, NULL = no timer).
+  Rules `service.GameAlarm`, ringing `ui.GameAlarmWatcher` (MainFrame clock, any screen) + `ui.AlarmSound`.
   Test programs run with `-Dcue147.noAlarm=true`. Plans renamed Silver/Gold/Platinum (V005), names editable in Settings.
   Table cards show today's next booking (`service.BookingSignal`: amber blink 30 min before, red at booking time).
 - The code started as a first-year student project: keep it readable and explainable, no clever tricks.

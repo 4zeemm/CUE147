@@ -184,7 +184,20 @@ public class BackendTest {
         check("Dashboard: running session shows 1 active, 1 occupied, 4 available", stats.activeSessions == 1 && stats.occupiedTables == 1 && stats.availableTables == 4);
         check("Table usage report counts the games (pool table 1 has 3)", reports.getTableUsage(2).stream().anyMatch(r -> r[0].equals("Pool Table 1") && r[2].equals("3")));
         check("Notifications list is not empty", !reports.getNotifications().isEmpty());
+        // ---------- game timer (set by the staff, no automatic timer) ----------
+        SessionDAO sessionDAO = new SessionDAO();
+        check("A new game has no timer", sessionDAO.findById(s5).getTimerEndsAt() == null
+                && find(tableDAO, "PS5 Station 1").getTimerEndsAt() == null);
+        LocalDateTime timerEnds = sessions.setTimer(s5, 60);
+        check("Timer of 1 hour is saved: ends 60 minutes from now", sessionDAO.findById(s5).getTimerEndsAt().equals(timerEnds)
+                && Math.abs(java.time.Duration.between(LocalDateTime.now().plusMinutes(60), timerEnds).getSeconds()) <= 2);
+        check("The Tables screen reads the timer too", timerEnds.equals(find(tableDAO, "PS5 Station 1").getTimerEndsAt()));
+        check("The alarm watcher reads the timer of running games",
+                sessionDAO.findActive().stream().anyMatch(g -> g.getId() == s5 && timerEnds.equals(g.getTimerEndsAt())));
+        check("A timer above 12 hours is refused", throwsType(() -> sessions.setTimer(s5, 13 * 60), BusinessException.class));
+        check("No timer (0) removes the timer", sessions.setTimer(s5, 0) == null && sessionDAO.findById(s5).getTimerEndsAt() == null);
         sessions.endSession(s5, LocalDateTime.now(), staff);
+        check("A game that has ended cannot get a timer", throwsType(() -> sessions.setTimer(s5, 30), BusinessException.class));
         check("Table with history is deactivated, not deleted", !tableDAO.remove(snooker.getId()) && tableDAO.findAll().size() == 4);
 
         // ---------- bookings and shifts ----------
@@ -423,7 +436,7 @@ public class BackendTest {
 
         // ---------- checkout: discounts, split payments, Billed by ----------
         check("The test database is at the newest version", database.SchemaMigrator.migrate() == database.SchemaMigrator.latestVersion()
-                && database.SchemaMigrator.latestVersion() == 5);
+                && database.SchemaMigrator.latestVersion() == 6);
         StaffMemberDAO staffDAO = new StaffMemberDAO();
         check("The Billed-by list starts with the names of the login accounts",
                 staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Club Owner")) && staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Counter Staff")));

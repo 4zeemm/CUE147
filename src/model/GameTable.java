@@ -18,6 +18,10 @@ public class GameTable {
     private int activeSessionId;
     private LocalDateTime activeStart;
     private String activePlayer;
+    private LocalDateTime timerEndsAt;     // the staff's timer for the running game; null = no timer
+
+    public LocalDateTime getTimerEndsAt() { return timerEndsAt; }
+    public void setTimerEndsAt(LocalDateTime timerEndsAt) { this.timerEndsAt = timerEndsAt; }
 
     public GameTable(int id, String name, String type) {
         this.id = id;

@@ -313,6 +313,16 @@ public class GuiClickTest {
         sleep(150);
     }
 
+    /** Minutes until the timer of the running game on a table ends (from MySQL), or -999 when there is no timer. */
+    static int timerMinutesLeft(int tableId) throws Exception {
+        try (java.sql.Connection con = database.DBConnection.getConnection(); java.sql.Statement st = con.createStatement();
+             java.sql.ResultSet rs = st.executeQuery("SELECT TIMESTAMPDIFF(MINUTE, NOW(), timer_ends_at) FROM sessions WHERE status = 'ACTIVE' AND table_id = " + tableId)) {
+            if (!rs.next()) return -999;
+            int m = rs.getInt(1);
+            return rs.wasNull() ? -999 : m;
+        }
+    }
+
     static boolean hasLabelStarting(Container root, String start) throws Exception {
         return onEdt(() -> all(root, JLabel.class, false).stream().anyMatch(l -> l.getText() != null && l.getText().startsWith(start)));
     }
@@ -1555,20 +1565,41 @@ public class GuiClickTest {
             check(!tableDAO.findAll().stream().filter(t -> t.getId() == bookedTable[0].getId()).findFirst().get().isOccupied(), "a game was started");
             return "Pop-up: \"" + text + "\"; No = no game started";
         });
-        test("Tables", "Game alarm: after the alarm time a window pops up and the card says TIME UP", "Window 'Time is up - table'; OK stops it", () -> {
+        test("Tables", "Start Game with a timer of 30 min", "Card counts down from 30 min; MySQL has the end time", () -> {
             if (bookingIdHolder[0] == 0) return "skipped";
             click(tp2, "Start Game");
             JDialog d = waitForDialog();
             chooseCustomer(d, "Kiran Rao");     // the person who booked: no question
-            answer("OK"); answer("OK");
-            int minutes = util.AppSettings.getGameAlarmMinutes();
-            try (java.sql.Connection con = database.DBConnection.getConnection(); java.sql.Statement st = con.createStatement()) {
-                st.executeUpdate("UPDATE sessions SET start_time = NOW() - INTERVAL " + minutes + " MINUTE WHERE status = 'ACTIVE' AND table_id = " + bookedTable[0].getId());
-            }
-            goTo("Tables");
+            chooseItem(named(d, JComboBox.class, "timer"), "30 min");
+            answer("OK");
+            String text = answer("OK");
+            check(text.contains("Timer: 30 min"), text);
+            check(timerMinutesLeft(bookedTable[0].getId()) == 29 || timerMinutesLeft(bookedTable[0].getId()) == 30, "MySQL timer is not 30 min");
+            sleep(1200);
+            check(hasLabelStarting(tp2, "Timer 00:29") || hasLabelStarting(tp2, "Timer 00:30"), "the card does not count down from 30 min");
             JLabel bookingLabel = named(tp2, JLabel.class, "booking-" + bookedTable[0].getName());
             String booking = onEdt(bookingLabel::getText);
             check(booking.endsWith("playing now"), booking);
+            return "Pop-up: \"" + text.replace("\n", " ") + "\"; card: " + labelStarting(tp2, "Timer") + "; booking label: \"" + booking + "\"";
+        });
+        test("Tables", "Timer button on a running game: change it to 1 hour", "MySQL timer ends 1 hour from now", () -> {
+            if (bookingIdHolder[0] == 0) return "skipped";
+            click(tp2, "Timer");
+            JDialog d = waitForTitle("Set Timer");
+            check(d != null, "the Set Timer window did not open");
+            chooseItem(named(d, JComboBox.class, "timer"), "1 hour");
+            answer("OK");
+            sleep(400);
+            int left = timerMinutesLeft(bookedTable[0].getId());
+            check(left == 59 || left == 60, "MySQL timer: " + left + " min left");
+            return "MySQL: timer ends in " + left + " min";
+        });
+        test("Tables", "Game alarm: when the timer reaches zero a window pops up and the card says TIME UP", "Window 'Time is up - table'; Set new timer = 15 min", () -> {
+            if (bookingIdHolder[0] == 0) return "skipped";
+            try (java.sql.Connection con = database.DBConnection.getConnection(); java.sql.Statement st = con.createStatement()) {
+                st.executeUpdate("UPDATE sessions SET timer_ends_at = NOW() WHERE status = 'ACTIVE' AND table_id = " + bookedTable[0].getId());
+            }
+            goTo("Tables");
             System.setProperty("cue147.noAlarm", "false");
             try {
                 edt(staffFrame::reloadAlarms);
@@ -1577,10 +1608,16 @@ public class GuiClickTest {
                 String text = dialogText(alarm);
                 check(hasLabelStarting(tp2, "TIME UP"), "the card does not say TIME UP");
                 shot(alarm, "14-game-alarm");
-                click(alarm, "OK - stop the alarm");
-                sleep(300);
+                click(alarm, "Set new timer");
+                JDialog d = waitForTitle("Set Timer");
+                check(d != null, "the Set Timer window did not open");
+                chooseItem(named(d, JComboBox.class, "timer"), "15 min");
+                answer("OK");
+                sleep(400);
                 check(!alarm.isShowing(), "the alarm window is still open");
-                return "Alarm window: \"" + text + "\"; card: TIME UP; booking label: \"" + booking + "\"";
+                int left = timerMinutesLeft(bookedTable[0].getId());
+                check(left == 14 || left == 15, "MySQL timer: " + left + " min left");
+                return "Alarm window: \"" + text + "\"; card: TIME UP; Set new timer -> 15 min (MySQL: " + left + " min left)";
             } finally {
                 System.setProperty("cue147.noAlarm", "true");
                 click(tp2, "End Game"); answer("Yes");

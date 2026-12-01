@@ -21,9 +21,22 @@ public class SessionDAO {
 
     private GameSession readSession(ResultSet rs) throws SQLException {
         Timestamp end = rs.getTimestamp("end_time");
-        return new GameSession(rs.getInt("session_id"), rs.getInt("table_id"), rs.getString("table_name"),
+        GameSession s = new GameSession(rs.getInt("session_id"), rs.getInt("table_id"), rs.getString("table_name"),
                 rs.getInt("customer_id"), rs.getString("name"), rs.getTimestamp("start_time").toLocalDateTime(),
                 end == null ? null : end.toLocalDateTime(), rs.getBigDecimal("hourly_rate"), rs.getString("status"));
+        Timestamp timer = rs.getTimestamp("timer_ends_at");
+        s.setTimerEndsAt(timer == null ? null : timer.toLocalDateTime());
+        return s;
+    }
+
+    /** Sets (or with null removes) the timer of a running game. Returns false if the game is no longer running. */
+    public boolean setTimer(int sessionId, LocalDateTime endsAt) throws SQLException {
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("UPDATE sessions SET timer_ends_at = ? WHERE session_id = ? AND status = 'ACTIVE'")) {
+            ps.setTimestamp(1, endsAt == null ? null : Timestamp.valueOf(endsAt));
+            ps.setInt(2, sessionId);
+            return ps.executeUpdate() == 1;
+        }
     }
 
     /** Creates an ACTIVE session. MySQL error 1062 means the table already has an active session. */

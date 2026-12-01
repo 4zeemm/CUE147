@@ -30,6 +30,7 @@ public class SchemaMigrator {
             "V003__memberships_and_food.sql",
             "V004__expense_history_and_backups.sql",
             "V005__plan_names.sql",
+            "V006__game_timer.sql",
     };
 
     private static final String LOCK = "cue147_schema_update";

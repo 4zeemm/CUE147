@@ -10,34 +10,47 @@ import java.time.LocalTime;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The game alarm (rings after 1 hour) and the booking signal on the table cards. */
+/** The game timer that the staff set (alarm) and the booking signal on the table cards. */
 class GameAlarmTest {
-    private static final LocalDateTime START = LocalDateTime.of(2026, 12, 2, 20, 15, 0);
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 2, 20, 15, 0);
 
     @Test
-    void countdownGoesDownToZeroAfterOneHour() {
-        assertEquals(3600, GameAlarm.secondsLeft(START, START, 60));
-        assertEquals("Time left 00:42:10", GameAlarm.countdownText(START, START.plusMinutes(17).plusSeconds(50), 60));
-        assertEquals(0, GameAlarm.secondsLeft(START, START.plusHours(1), 60));
-        assertEquals("TIME UP (60 min)", GameAlarm.countdownText(START, START.plusHours(1), 60));
+    void timerChoicesHaveFriendlyNames() {
+        assertEquals("No timer", GameAlarm.label(0));
+        assertEquals("30 min", GameAlarm.label(30));
+        assertEquals("1 hour", GameAlarm.label(60));
+        assertEquals("1 h 30 min", GameAlarm.label(90));
+        assertEquals("2 hours", GameAlarm.label(120));
+        assertEquals(0, GameAlarm.CHOICES[0], "the first choice (the default) is No timer");
     }
 
     @Test
-    void ringsExactlyWhenTheCountdownReachesZero() {
-        assertFalse(GameAlarm.shouldRing(START, START.plusMinutes(59).plusSeconds(59), 60));
-        assertTrue(GameAlarm.shouldRing(START, START.plusHours(1), 60));          // 21:15:00
-        assertTrue(GameAlarm.shouldRing(START, START.plusHours(1).plusSeconds(90), 60));
+    void noTimerMeansNoAlarm() {
+        assertNull(GameAlarm.endsAt(NOW, 0));
+        assertFalse(GameAlarm.shouldRing(null, NOW));
+        assertEquals("No timer", GameAlarm.countdownText(null, NOW));
     }
 
     @Test
-    void doesNotRingForGamesThatRanOutLongAgo() {
-        // for example the program was opened at 22:00: the game that ran out at 21:15 does not ring now
-        assertFalse(GameAlarm.shouldRing(START, START.plusMinutes(105), 60));
+    void timerCountsDownFromWhenItWasSet() {
+        LocalDateTime ends = GameAlarm.endsAt(NOW.plusNanos(500), 60);   // the part of a second is cut off
+        assertEquals(NOW.plusHours(1), ends);
+        assertEquals("Timer 00:42:10", GameAlarm.countdownText(ends, NOW.plusMinutes(17).plusSeconds(50)));
+        assertEquals("TIME UP", GameAlarm.countdownText(ends, NOW.plusHours(1)));
     }
 
     @Test
-    void zeroMinutesMeansNoAlarm() {
-        assertFalse(GameAlarm.shouldRing(START, START.plusHours(3), 0));
+    void ringsExactlyWhenTheTimerReachesZero() {
+        LocalDateTime ends = GameAlarm.endsAt(NOW, 45);
+        assertFalse(GameAlarm.shouldRing(ends, NOW.plusMinutes(44).plusSeconds(59)));
+        assertTrue(GameAlarm.shouldRing(ends, NOW.plusMinutes(45)));
+        assertTrue(GameAlarm.shouldRing(ends, NOW.plusMinutes(46)));
+    }
+
+    @Test
+    void doesNotRingForTimersThatEndedLongAgo() {
+        // for example the program was opened at 22:00: a timer that ended at 21:15 does not ring now
+        assertFalse(GameAlarm.shouldRing(GameAlarm.endsAt(NOW, 60), NOW.plusMinutes(105)));
     }
 
     private static Booking bookingAt(int hour, int minute) {

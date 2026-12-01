@@ -15,6 +15,10 @@ public class GameSession {
     private LocalDateTime endTime;
     private BigDecimal hourlyRate;
     private String status;   // ACTIVE, COMPLETED or CANCELLED
+    private LocalDateTime timerEndsAt;   // when the staff's timer rings; null = no timer
+
+    public LocalDateTime getTimerEndsAt() { return timerEndsAt; }
+    public void setTimerEndsAt(LocalDateTime timerEndsAt) { this.timerEndsAt = timerEndsAt; }
 
     public GameSession(int id, int tableId, String tableName, int customerId, String customerName,
                        LocalDateTime startTime, LocalDateTime endTime, BigDecimal hourlyRate, String status) {
