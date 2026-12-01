@@ -36,6 +36,7 @@ public class SettingsPanel extends ScreenPanel {
     private final DefaultTableModel planModel = Theme.tableModel("Plan", "Months", "Price", "Member discount");
     private final JTable planTable = new JTable(planModel);
     private final List<MembershipPlan> plansShown = new java.util.ArrayList<>();
+    private final JTextField planName = Theme.field(16);
     private final JSpinner planMonths = Theme.styleSpinner(new JSpinner(new SpinnerNumberModel(1, 1, 36, 1)));
     private final JSpinner planPrice = Theme.numberSpinner(0, 0, 1_000_000, 50);
     private final JSpinner planDiscount = Theme.numberSpinner(0, 0, 100, 1);
@@ -86,6 +87,7 @@ public class SettingsPanel extends ScreenPanel {
     private final JTextField clubPhone = Theme.field(20);
     private final JSpinner openSpinner = Theme.timeSpinner(10, 0);
     private final JSpinner closeSpinner = Theme.timeSpinner(23, 30);
+    private final JSpinner alarmMinutes = Theme.styleSpinner(new JSpinner(new SpinnerNumberModel(60, 0, 600, 5)));
 
     public SettingsPanel(MainFrame frame) {
         super(frame);
@@ -311,7 +313,10 @@ public class SettingsPanel extends ScreenPanel {
         Theme.addRow(form, 1, "Phone", clubPhone);
         Theme.addRow(form, 2, "Opening time", openSpinner);
         Theme.addRow(form, 3, "Closing time", closeSpinner);
-        Theme.addRow(form, 4, "", Theme.label("The club name and phone are printed at the top of every bill.", Theme.SMALL, Theme.MUTED));
+        Theme.addRow(form, 4, "Game alarm after (minutes)", alarmMinutes);
+        Theme.addRow(form, 5, "", Theme.label("The club name and phone are printed at the top of every bill.", Theme.SMALL, Theme.MUTED));
+        Theme.addRow(form, 6, "", Theme.label("The alarm rings when a game has run this long. 0 = no alarm.", Theme.SMALL, Theme.MUTED));
+        alarmMinutes.setName("alarmMinutes");
         return tab(form,
                 Theme.button("Save", Theme.GREEN, e -> {
                     try {
@@ -319,6 +324,7 @@ public class SettingsPanel extends ScreenPanel {
                         AppSettings.setClubPhone(clubPhone.getText().trim());
                         AppSettings.setOpenTime(Theme.timeText(openSpinner));
                         AppSettings.setCloseTime(Theme.timeText(closeSpinner));
+                        AppSettings.setGameAlarmMinutes(((Number) alarmMinutes.getValue()).intValue());
                         frame.setStatus("Club settings saved");
                         Theme.info(this, "Club settings saved on this computer.", "Settings");
                     } catch (InvalidInputException ex) {
@@ -333,6 +339,7 @@ public class SettingsPanel extends ScreenPanel {
         clubPhone.setText(AppSettings.getClubPhone());
         openSpinner.setValue(timeValue(AppSettings.getOpenTime(), 10, 0));
         closeSpinner.setValue(timeValue(AppSettings.getCloseTime(), 23, 30));
+        alarmMinutes.setValue(AppSettings.getGameAlarmMinutes());
     }
 
     /** Turns "18:30" into a value for a time spinner (or the default time if the text is wrong). */
@@ -422,6 +429,7 @@ public class SettingsPanel extends ScreenPanel {
         Theme.styleTable(planTable);
         planTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         planTable.getSelectionModel().addListSelectionListener(e -> { if (!e.getValueIsAdjusting()) fillPlanForm(); });
+        planName.setName("planName");
         planMonths.setName("planMonths");
         planPrice.setName("planPrice");
         planDiscount.setName("planDiscount");
@@ -430,10 +438,11 @@ public class SettingsPanel extends ScreenPanel {
         sp.setPreferredSize(new Dimension(0, 120));
         content.add(sp, BorderLayout.NORTH);
         JPanel form = Theme.panel(new GridBagLayout());
-        Theme.addRow(form, 0, "Months", planMonths);
-        Theme.addRow(form, 1, "Price (₹)", planPrice);
-        Theme.addRow(form, 2, "Discount on games (%)", planDiscount);
-        Theme.addRow(form, 3, "", Theme.label("Select a plan, change it and press Save Plan. A plan with price ₹0 cannot be sold.",
+        Theme.addRow(form, 0, "Plan name", planName);
+        Theme.addRow(form, 1, "Months", planMonths);
+        Theme.addRow(form, 2, "Price (₹)", planPrice);
+        Theme.addRow(form, 3, "Discount on games (%)", planDiscount);
+        Theme.addRow(form, 4, "", Theme.label("Select a plan, change it and press Save Plan. A plan with price ₹0 cannot be sold.",
                 Theme.SMALL, Theme.MUTED));
         content.add(form, BorderLayout.CENTER);
         return tab(content, Theme.button("Save Plan", Theme.GREEN, e -> savePlan()));
@@ -459,6 +468,7 @@ public class SettingsPanel extends ScreenPanel {
         int row = planTable.getSelectedRow();
         if (row < 0 || row >= plansShown.size()) return;
         MembershipPlan p = plansShown.get(row);
+        planName.setText(p.getName());
         planMonths.setValue(p.getMonths());
         planPrice.setValue(p.getPrice().doubleValue());
         planDiscount.setValue(p.getDiscountPercent().doubleValue());
@@ -471,16 +481,25 @@ public class SettingsPanel extends ScreenPanel {
         BigDecimal price = BigDecimal.valueOf(((Number) planPrice.getValue()).doubleValue()).setScale(2, java.math.RoundingMode.HALF_UP);
         BigDecimal discount = BigDecimal.valueOf(((Number) planDiscount.getValue()).doubleValue()).setScale(2, java.math.RoundingMode.HALF_UP);
         int months = ((Number) planMonths.getValue()).intValue();
+        String name;
+        try {
+            name = Validator.requireLabel(planName.getText(), "Plan name");
+        } catch (InvalidInputException ex) {
+            Theme.error(this, ex.getMessage());
+            return;
+        }
+        if (name.length() > 30) { Theme.error(this, "The plan name can be at most 30 letters."); return; }
         if (price.signum() <= 0) { Theme.error(this, "The price must be more than ₹0."); return; }
         if (discount.compareTo(new BigDecimal("100")) > 0) { Theme.error(this, "The discount cannot be more than 100%."); return; }
         try {
-            planDAO.update(p.getId(), months, price, discount);
+            planDAO.update(p.getId(), name, months, price, discount);
             loadPlans();
-            frame.setStatus(p.getName() + " plan saved");
-            Theme.info(this, p.getName() + " plan: " + months + " month(s), " + Theme.money0(price) + ", "
-                    + discount.stripTrailingZeros().toPlainString() + "% off games.\nNew sales use these values; memberships already sold do not change.", "Plan Saved");
+            frame.setStatus(name + " plan saved");
+            Theme.info(this, name + " plan: " + months + " month(s), " + Theme.money0(price) + ", "
+                    + discount.stripTrailingZeros().toPlainString() + "% off games.\nNew sales use these values; memberships already sold keep their dates and price.", "Plan Saved");
         } catch (SQLException e) {
-            showDbError(e);
+            if (e.getErrorCode() == 1062) Theme.error(this, "Another plan is already called \"" + name + "\". Choose a different name.");
+            else showDbError(e);
         }
     }
 

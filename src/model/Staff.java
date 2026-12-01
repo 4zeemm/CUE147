@@ -12,5 +12,6 @@ public class Staff extends User {
     @Override public boolean canManageExpenses() { return false; }
     @Override public boolean canViewReports() { return false; }
     @Override public boolean canManageStaff() { return false; }
+    @Override public boolean canViewDashboard() { return false; }
     @Override public boolean canCorrectFinancialRecords() { return false; }
 }

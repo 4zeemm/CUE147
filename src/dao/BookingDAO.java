@@ -35,6 +35,25 @@ public class BookingDAO {
                 + "ORDER BY b.booking_date, b.booking_time LIMIT ?", limit);
     }
 
+    /**
+     * Today's CONFIRMED bookings that have not finished yet (end time after "now"), earliest first.
+     * Used by the Tables screen to show "Booked 21:00" on the table cards.
+     */
+    public List<Booking> findRestOfToday(LocalDateTime now) throws SQLException {
+        String sql = SELECT_BOOKING + "WHERE b.status = 'CONFIRMED' AND b.booking_date = ? "
+                + "AND TIME_TO_SEC(b.booking_time) + b.duration_hours * 3600 > ? ORDER BY b.booking_time";
+        List<Booking> list = new ArrayList<>();
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setDate(1, Date.valueOf(now.toLocalDate()));
+            ps.setInt(2, now.toLocalTime().toSecondOfDay());
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(readBooking(rs));
+            }
+        }
+        return list;
+    }
+
     private List<Booking> query(String sql, int limit) throws SQLException {
         List<Booking> list = new ArrayList<>();
         try (Connection con = DBConnection.getConnection();

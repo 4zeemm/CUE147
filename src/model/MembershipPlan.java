@@ -3,7 +3,7 @@ package model;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** Monthly, Quarterly or Yearly. The owner sets the price, the months and the member discount in Settings. */
+/** Silver, Gold or Platinum. The owner sets the name, price, months and member discount in Settings. */
 public class MembershipPlan {
     private final int id;
     private final String name;

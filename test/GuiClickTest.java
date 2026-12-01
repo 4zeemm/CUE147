@@ -313,6 +313,10 @@ public class GuiClickTest {
         sleep(150);
     }
 
+    static boolean hasLabelStarting(Container root, String start) throws Exception {
+        return onEdt(() -> all(root, JLabel.class, false).stream().anyMatch(l -> l.getText() != null && l.getText().startsWith(start)));
+    }
+
     static boolean hasLabel(Container root, String text) throws Exception {
         return onEdt(() -> all(root, JLabel.class, false).stream().anyMatch(l -> text.equals(l.getText())));
     }
@@ -904,7 +908,7 @@ public class GuiClickTest {
         });
         goTo("Membership");
         MembershipPanel mp = panel(MembershipPanel.class);
-        test("Membership", "Sell Membership while the Monthly price is not set", "Pop-up: the price is not set yet; nothing sold", () -> {
+        test("Membership", "Sell Membership while the Silver price is not set", "Pop-up: the price is not set yet; nothing sold", () -> {
             click(mp, "Sell Membership");
             JDialog d = waitForTitle("Sell Membership");
             check(d != null, "Sell Membership window did not open");
@@ -917,14 +921,14 @@ public class GuiClickTest {
             check(new MembershipDAO().findAll().isEmpty(), "a membership was saved");
             return "Pop-up: \"" + text.replace("\n", " ") + "\"";
         });
-        test("Settings", "Membership Plans: set the Monthly price to Rs. 500", "Plan saved in MySQL (1 month, Rs. 500, 5% off games)", () -> {
+        test("Settings", "Membership Plans: set the Silver price to Rs. 500", "Plan saved in MySQL (1 month, Rs. 500, 5% off games)", () -> {
             goTo("Settings");
             SettingsPanel spp = panel(SettingsPanel.class);
             JTabbedPane tabs = all(spp, JTabbedPane.class, true).get(0);
             edt(() -> tabs.setSelectedIndex(5));
             sleep(300);
             JTable plansTable = all(spp, JTable.class, true).get(0);
-            selectRow(plansTable, rowWith(plansTable, "Monthly"));
+            selectRow(plansTable, rowWith(plansTable, "Silver"));
             JSpinner planPrice = named(spp, JSpinner.class, "planPrice");
             edt(() -> planPrice.setValue(500.0));
             shot(frame, "11d-settings-membership-plans");
@@ -936,12 +940,12 @@ public class GuiClickTest {
             return "Pop-up: \"" + text.replace("\n", " ") + "\"";
         });
         goTo("Membership");
-        test("Membership", "Sell Monthly to Kiran: Rs. 200 UPI + the rest in cash", "Membership ACTIVE until one month later; paid 500 as SPLIT; counted as revenue", () -> {
+        test("Membership", "Sell Silver to Kiran: Rs. 200 UPI + the rest in cash", "Membership ACTIVE until one month later; paid 500 as SPLIT; counted as revenue", () -> {
             BigDecimal revenueBefore = billDAO.revenueBetween(today, today);
             click(mp, "Sell Membership");
             JDialog d = waitForTitle("Sell Membership");
             chooseCustomer(d, "Kiran Rao");
-            chooseItem(named(d, JComboBox.class, "plan"), "Monthly");
+            chooseItem(named(d, JComboBox.class, "plan"), "Silver");
             String dates = onEdt(() -> all(d, JLabel.class, false).stream().map(JLabel::getText).filter(t -> t != null && t.contains("  to  ")).findFirst().orElse("none"));
             JComboBox<?> method = named(d, JComboBox.class, "payMethod");
             JSpinner amount = named(d, JSpinner.class, "payAmount");
@@ -952,15 +956,15 @@ public class GuiClickTest {
             shot(d, "10b-sell-membership");
             SwingUtilities.invokeLater(findButton(d, "Pay Cash")::doClick);
             String text = answer("OK");
-            check(text.contains("Monthly member until"), text);
+            check(text.contains("Silver member until"), text);
             Membership m = new MembershipDAO().findLatestForCustomer(customerDAO.search("9876500077").get(0).getId());
-            check(m.getDisplayStatus().equals("ACTIVE") && m.getPlanName().equals("Monthly") && m.getPricePaid().compareTo(new BigDecimal("500")) == 0
+            check(m.getDisplayStatus().equals("ACTIVE") && m.getPlanName().equals("Silver") && m.getPricePaid().compareTo(new BigDecimal("500")) == 0
                     && m.getExpiryDate().equals(today.plusMonths(1).minusDays(1)), m.getStatusText());
             check(revenueBefore.add(new BigDecimal("500")).compareTo(billDAO.revenueBetween(today, today)) == 0, "revenue did not go up by 500");
             return "Dates shown: " + dates + "; pop-up: \"" + text.replace("\n", " ") + "\"; revenue +500";
         });
         shot(frame, "10-membership");
-        test("Customers", "Start Game shows the chosen customer's membership", "The search box shows 'Monthly member until <date>' by itself", () -> {
+        test("Customers", "Start Game shows the chosen customer's membership", "The search box shows 'Silver member until <date>' by itself", () -> {
             String member = new MembershipDAO().findAll().get(0).getCustomerName();
             goTo("Tables");
             TablesPanel tpm = panel(TablesPanel.class);
@@ -969,7 +973,7 @@ public class GuiClickTest {
             JDialog d = waitForDialogWith(CustomerPicker.class);
             chooseCustomer(d, member);
             String label = labelContaining(d, "member until");
-            check(label.startsWith("Monthly member until"), label);
+            check(label.startsWith("Silver member until"), label);
             shot(d, "05c-customer-membership");
             SwingUtilities.invokeLater(findButton(d, "Cancel")::doClick);
             for (int i = 0; i < 200 && d.isShowing(); i++) sleep(15);
@@ -1490,15 +1494,17 @@ public class GuiClickTest {
             return "Main window opened for staff";
         });
         MainFrame staffFrame = mainFrame();
-        test("Permissions", "Staff sidebar has no Expenses, Reports or Settings", "Owner-only screens are hidden", () -> {
+        test("Permissions", "Staff sidebar has no Dashboard, Expenses, Reports or Settings", "Owner-only screens are hidden; staff start on Tables", () -> {
             // the sidebar buttons are RoundButton objects (the menu bar also has a "Reports" menu, which is a different component)
             List<String> sidebar = onEdt(() -> { List<String> names = new ArrayList<>(); for (RoundButton rb : all(staffFrame, RoundButton.class, true)) names.add(rb.getText().trim()); return names; });
-            for (String hidden : new String[]{"Expenses", "Reports", "Settings"}) check(!sidebar.contains(hidden), hidden + " is in the sidebar");
-            sidebar = sidebar.subList(0, Math.min(7, sidebar.size()));   // the 7 screen buttons
+            for (String hidden : new String[]{"Dashboard", "Expenses", "Reports", "Settings"}) check(!sidebar.contains(hidden), hidden + " is in the sidebar");
+            check(findButton(staffFrame, "Dashboard") == null, "the toolbar has a Dashboard button");
+            check(staffFrame.homeScreen().equals("Tables"), "staff start on " + staffFrame.homeScreen());
+            sidebar = sidebar.subList(0, Math.min(6, sidebar.size()));   // the 6 screen buttons
             check(sidebar.contains("Tables") && sidebar.contains("Billing"), "normal screens missing");
             boolean reportsMenuOff = onEdt(() -> { JMenuBar bar = staffFrame.getJMenuBar(); for (int i = 0; i < bar.getMenuCount(); i++) if ("Reports".equals(bar.getMenu(i).getText())) return !bar.getMenu(i).isEnabled(); return false; });
             check(reportsMenuOff, "the Reports menu is enabled");
-            return "Sidebar: " + sidebar + " (no Expenses, Reports, Settings); the Reports menu is greyed out";
+            return "Sidebar: " + sidebar + " (no Dashboard, Expenses, Reports, Settings); staff start on Tables; the Reports menu is greyed out";
         });
         goTo("Tables");
         test("Permissions", "Staff Tables screen has no Add / Remove / Maintenance", "Owner-only table buttons are hidden", () -> {
@@ -1518,6 +1524,71 @@ public class GuiClickTest {
             Bill b = billDAO.search("Rahul", false).get(0);
             check(b.isPaid() && b.getServedBy().equals("Counter Staff") && b.getReceivedBy().equals("Counter Staff"), b.getServedBy() + "/" + b.getReceivedBy());
             return "MySQL: bill " + b.getBillNumber() + " PAID (UPI); served by " + b.getServedBy() + ", received by " + b.getReceivedBy();
+        });
+        // ---------- booking signal on the table card, and the game alarm ----------
+        int[] bookingIdHolder = new int[1];
+        GameTable[] bookedTable = new GameTable[1];
+        test("Tables", "A booking in 20 minutes shows on the table card", "Card says BOOKED hh:mm - Kiran Rao - in 20 min; the outline is amber", () -> {
+            bookedTable[0] = tableDAO.findAll().stream().filter(t -> !t.isOccupied() && !t.isUnderMaintenance()).findFirst().get();
+            java.time.LocalTime at = java.time.LocalTime.now().plusMinutes(20).withSecond(0).withNano(0);
+            if (at.isBefore(java.time.LocalTime.now())) return "skipped: too close to midnight";
+            int kiran = customerDAO.search("9876500077").get(0).getId();
+            bookingIdHolder[0] = new BookingDAO().add(kiran, bookedTable[0].getId(), today, at, new BigDecimal("1.0"), "PHONE");
+            goTo("Tables");
+            JLabel bookingLabel = named(tp2, JLabel.class, "booking-" + bookedTable[0].getName());
+            String text = onEdt(bookingLabel::getText);
+            check(text.startsWith("BOOKED " + String.format("%02d:%02d", at.getHour(), at.getMinute()) + " - Kiran Rao - in "), text);
+            shot(staffFrame, "13-table-booked-soon");
+            return "Card of " + bookedTable[0].getName() + ": \"" + text + "\"";
+        });
+        test("Tables", "Starting a game for someone else on a table booked soon asks first", "Pop-up: booked for Kiran Rao; answer No = no game", () -> {
+            if (bookingIdHolder[0] == 0) return "skipped";
+            click(tp2, "Start Game");
+            JDialog d = waitForDialog();
+            chooseCustomer(d, "Rahul Sharma");
+            answer("OK");
+            JDialog ask = waitForTitle("Table Booked Soon");
+            check(ask != null, "no question about the booking");
+            String text = dialogText(ask);
+            answer("No");
+            sleep(300);
+            check(!tableDAO.findAll().stream().filter(t -> t.getId() == bookedTable[0].getId()).findFirst().get().isOccupied(), "a game was started");
+            return "Pop-up: \"" + text + "\"; No = no game started";
+        });
+        test("Tables", "Game alarm: after the alarm time a window pops up and the card says TIME UP", "Window 'Time is up - table'; OK stops it", () -> {
+            if (bookingIdHolder[0] == 0) return "skipped";
+            click(tp2, "Start Game");
+            JDialog d = waitForDialog();
+            chooseCustomer(d, "Kiran Rao");     // the person who booked: no question
+            answer("OK"); answer("OK");
+            int minutes = util.AppSettings.getGameAlarmMinutes();
+            try (java.sql.Connection con = database.DBConnection.getConnection(); java.sql.Statement st = con.createStatement()) {
+                st.executeUpdate("UPDATE sessions SET start_time = NOW() - INTERVAL " + minutes + " MINUTE WHERE status = 'ACTIVE' AND table_id = " + bookedTable[0].getId());
+            }
+            goTo("Tables");
+            JLabel bookingLabel = named(tp2, JLabel.class, "booking-" + bookedTable[0].getName());
+            String booking = onEdt(bookingLabel::getText);
+            check(booking.endsWith("playing now"), booking);
+            System.setProperty("cue147.noAlarm", "false");
+            try {
+                edt(staffFrame::reloadAlarms);
+                JDialog alarm = waitForTitle("Time is up - " + bookedTable[0].getName());
+                check(alarm != null, "the alarm window did not open");
+                String text = dialogText(alarm);
+                check(hasLabelStarting(tp2, "TIME UP"), "the card does not say TIME UP");
+                shot(alarm, "14-game-alarm");
+                click(alarm, "OK - stop the alarm");
+                sleep(300);
+                check(!alarm.isShowing(), "the alarm window is still open");
+                return "Alarm window: \"" + text + "\"; card: TIME UP; booking label: \"" + booking + "\"";
+            } finally {
+                System.setProperty("cue147.noAlarm", "true");
+                click(tp2, "End Game"); answer("Yes");
+                JDialog bill = waitForDialog();
+                SwingUtilities.invokeLater(findButton(bill, "Pay UPI")::doClick);
+                answer("OK"); answer("Close");
+                new BookingDAO().cancel(bookingIdHolder[0]);
+            }
         });
         goTo("Customers");
         test("Permissions", "Staff Customers screen has no Delete button", "Only the owner can delete customers", () -> {

@@ -16,11 +16,11 @@ echo "=== Restart test (two separate programs) ==="
 java -Dcue147.db=cue147_test -cp "$CP" RestartTest create || exit 1
 java -Dcue147.db=cue147_test -cp "$CP" RestartTest check || exit 1
 echo "=== Screen smoke test (opens every screen as owner and staff) ==="
-$AWAKE java -Dcue147.db=cue147_test -cp "$CP" UiSmokeTest
+$AWAKE java -Dcue147.noAlarm=true -Dcue147.db=cue147_test -cp "$CP" UiSmokeTest
 echo "=== GUI click test (clicks the real buttons of the real screens) ==="
-$AWAKE java -Dcue147.db=cue147_test -cp "$CP" GuiClickTest
+$AWAKE java -Dcue147.noAlarm=true -Dcue147.db=cue147_test -cp "$CP" GuiClickTest
 echo "=== Appearance test (a new program reads the saved look) ==="
-$AWAKE java -Dcue147.db=cue147_test -cp "$CP" AppearanceTest
+$AWAKE java -Dcue147.noAlarm=true -Dcue147.db=cue147_test -cp "$CP" AppearanceTest
 echo "=== Deployment test (auto-start and backup) ==="
 ./stop-mysql.sh >/dev/null 2>&1; sleep 3
 if ./ensure-mysql.sh >/dev/null && ~/cue147-mysql/mysql-8.4.3-macos14-arm64/bin/mysqladmin --no-defaults -uroot --socket=$HOME/cue147-mysql/mysql.sock ping >/dev/null 2>&1; then

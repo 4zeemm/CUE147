@@ -33,6 +33,10 @@ public class AppSettings {
     public static int getFontSize() { return PREFS.getInt("fontSize", 14); }
     public static void setFontSize(int size) { PREFS.putInt("fontSize", size); }
 
+    /** Minutes after the start of a game when the alarm rings (0 = no alarm). Saved on this computer. */
+    public static int getGameAlarmMinutes() { return PREFS.getInt("gameAlarmMinutes", service.GameAlarm.DEFAULT_MINUTES); }
+    public static void setGameAlarmMinutes(int minutes) { PREFS.putInt("gameAlarmMinutes", minutes); }
+
     public static boolean isNotificationsOn() { return PREFS.getBoolean("notifications", true); }
     public static void setNotificationsOn(boolean on) { PREFS.putBoolean("notifications", on); }
 

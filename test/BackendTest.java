@@ -423,7 +423,7 @@ public class BackendTest {
 
         // ---------- checkout: discounts, split payments, Billed by ----------
         check("The test database is at the newest version", database.SchemaMigrator.migrate() == database.SchemaMigrator.latestVersion()
-                && database.SchemaMigrator.latestVersion() == 4);
+                && database.SchemaMigrator.latestVersion() == 5);
         StaffMemberDAO staffDAO = new StaffMemberDAO();
         check("The Billed-by list starts with the names of the login accounts",
                 staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Club Owner")) && staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Counter Staff")));
@@ -524,12 +524,13 @@ public class BackendTest {
         MembershipPlanDAO planDAO = new MembershipPlanDAO();
         MembershipService membershipService = new MembershipService();
         List<MembershipPlan> plans = planDAO.findAll();
-        check("The three plans exist: Monthly, Quarterly, Yearly", plans.size() == 3 && plans.get(0).getName().equals("Monthly")
+        check("The three plans exist: Silver, Gold, Platinum (renamed from Monthly, Quarterly, Yearly)", plans.size() == 3 && plans.get(0).getName().equals("Silver")
+                && plans.get(1).getName().equals("Gold") && plans.get(2).getName().equals("Platinum")
                 && plans.get(1).getMonths() == 3 && plans.get(2).getMonths() == 12);
         Customer meeraNow = customerDAO.findById(meeraId);
         Checkout noPrice = new Checkout(plans.get(0).getPrice());
         check("A plan whose price is not set cannot be sold", throwsType(() -> membershipService.sell(meeraNow, plans.get(0), noPrice, ken, staff), BusinessException.class));
-        planDAO.update(plans.get(0).getId(), 1, new BigDecimal("500"), new BigDecimal("5"));
+        planDAO.update(plans.get(0).getId(), "Silver", 1, new BigDecimal("500"), new BigDecimal("5"));
         MembershipPlan monthly = planDAO.findAll().get(0);
         check("The owner can set the plan price", same("500", monthly.getPrice()));
         StaffMember billedByNow = staffDAO.findActive().get(0);
@@ -543,12 +544,20 @@ public class BackendTest {
         half.addPayment("CASH", half.getRemaining());
         BigDecimal revenueBeforeMembership = billDAO.revenueBetween(today, today);
         Membership sold = membershipService.sell(meeraNow, monthly, half, billedByNow, staff);
-        check("Selling Monthly: starts today, ends one month later minus a day",
-                sold.getStartDate().equals(today) && sold.getExpiryDate().equals(today.plusMonths(1).minusDays(1)) && sold.getPlanName().equals("Monthly"));
+        check("Selling Silver (1 month): starts today, ends one month later minus a day",
+                sold.getStartDate().equals(today) && sold.getExpiryDate().equals(today.plusMonths(1).minusDays(1)) && sold.getPlanName().equals("Silver"));
         check("The member gets the plan discount on games (5%)", same("5", membershipDAO.discountFor(meeraId, today)));
         check("Membership sales count as revenue (+500)", revenueBeforeMembership.add(new BigDecimal("500")).compareTo(billDAO.revenueBetween(today, today)) == 0);
         check("Membership sales are totalled separately (500 today)", same("500", membershipDAO.salesBetween(today, today)));
-        check("The customer record shows the membership", sold.getStatusText().startsWith("Monthly member until"));
+        // the owner renames a plan; the membership already sold shows the new name
+        planDAO.update(monthly.getId(), "Silver Plus", 1, new BigDecimal("500"), new BigDecimal("5"));
+        check("The owner can rename a plan, and old sales show the new name",
+                planDAO.findAll().get(0).getName().equals("Silver Plus") && membershipDAO.findLatestForCustomer(meeraId).getPlanName().equals("Silver Plus"));
+        SQLException duplicatePlan = null;
+        try { planDAO.update(monthly.getId(), "Gold", 1, new BigDecimal("500"), new BigDecimal("5")); } catch (SQLException e) { duplicatePlan = e; }
+        check("Two plans cannot have the same name (MySQL error 1062)", duplicatePlan != null && duplicatePlan.getErrorCode() == 1062);
+        planDAO.update(monthly.getId(), "Silver", 1, new BigDecimal("500"), new BigDecimal("5"));
+        check("The customer record shows the membership", sold.getStatusText().startsWith("Silver member until"));
         Checkout again = new Checkout(monthly.getPrice());
         again.addPayment("UPI", new BigDecimal("500"));
         Membership renewed = membershipService.sell(meeraNow, monthly, again, billedByNow, staff);
@@ -693,8 +702,9 @@ public class BackendTest {
             st.executeUpdate("DELETE FROM game_tables WHERE table_name NOT IN ('Pool Table 1','Pool Table 2','Pool Table 3','Snooker Table 1','PS5 Station 1')");
             st.executeUpdate("UPDATE game_tables SET is_active = TRUE, is_under_maintenance = FALSE");
             // plans back to the starting values: price not set yet
-            st.executeUpdate("UPDATE membership_plans SET price = 0, duration_months = CASE name WHEN 'Monthly' THEN 1 WHEN 'Quarterly' THEN 3 ELSE 12 END, "
-                    + "discount_percent = CASE name WHEN 'Monthly' THEN 5 WHEN 'Quarterly' THEN 10 ELSE 15 END WHERE plan_id > 0");
+            st.executeUpdate("UPDATE membership_plans SET price = 0, duration_months = CASE sort_order WHEN 1 THEN 1 WHEN 2 THEN 3 ELSE 12 END, "
+                    + "discount_percent = CASE sort_order WHEN 1 THEN 5 WHEN 2 THEN 10 ELSE 15 END, "
+                    + "name = CASE sort_order WHEN 1 THEN 'Silver' WHEN 2 THEN 'Gold' ELSE 'Platinum' END WHERE plan_id > 0");
         }
     }
 }

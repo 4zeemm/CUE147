@@ -40,7 +40,7 @@ public class MainFrame extends JFrame {
     private final JLabel clockLabel = Theme.label("", Theme.HEADING, Theme.GOLD);
     private final JLabel statusLabel = Theme.label("Ready", Theme.SMALL, Theme.MUTED);
     private final RoundButton notifyButton;
-    private String current = DASHBOARD;
+    private String current = TABLES;
 
     private DashboardPanel dashboard;
     private TablesPanel tables;
@@ -48,6 +48,10 @@ public class MainFrame extends JFrame {
     private ReportsPanel reports;
     private int secondsCounter;
     private Timer clock;
+    private final GameAlarmWatcher alarms = new GameAlarmWatcher(this);
+
+    /** Tables calls this after a game is started, ended or changed, so the alarm knows at once. */
+    public void reloadAlarms() { alarms.reload(); }
 
     public MainFrame(User user) {
         super("CUE 147 - Snooker & Pool Club");
@@ -79,18 +83,21 @@ public class MainFrame extends JFrame {
         add(buildSidebar(), BorderLayout.WEST);
         add(centre, BorderLayout.CENTER);
 
-        showScreen(DASHBOARD);
+        showScreen(homeScreen());
         startClock();
     }
 
     // ---------------- screens ----------------
 
     private void createScreens() {
-        dashboard = new DashboardPanel(this);
         tables = new TablesPanel(this);
         customers = new CustomersPanel(this);
         reports = new ReportsPanel(this);
-        screens.put(DASHBOARD, dashboard);
+        // the dashboard shows money (revenue, expenses, profit): only the owner gets it
+        if (user.canViewDashboard()) {
+            dashboard = new DashboardPanel(this);
+            screens.put(DASHBOARD, dashboard);
+        }
         screens.put(TABLES, tables);
         screens.put(CUSTOMERS, customers);
         screens.put(BOOKINGS, new BookingsPanel(this));
@@ -112,8 +119,14 @@ public class MainFrame extends JFrame {
 
     public User getUser() { return user; }
 
+    /** The first screen after login: the owner sees the Dashboard, staff go straight to Tables. */
+    public String homeScreen() {
+        return screens.containsKey(DASHBOARD) ? DASHBOARD : TABLES;
+    }
+
     /** Switch to a screen. Every navigation button/menu/toolbar item ends up here. */
     public void showScreen(String name) {
+        if (!screens.containsKey(name)) name = homeScreen();   // for example staff never get the Dashboard
         ScreenPanel p = screens.get(name);
         p.refresh();
         cards.show(content, name);
@@ -221,11 +234,14 @@ public class MainFrame extends JFrame {
     private void startClock() {
         DateTimeFormatter f = DateTimeFormatter.ofPattern("EEE, dd MMM yyyy  |  HH:mm:ss");
         clockLabel.setText(LocalDateTime.now().format(f));
+        alarms.reload();
         // A Swing Timer fires an ActionEvent every 1000 ms on the Event Dispatch Thread.
         clock = new Timer(1000, e -> {
             clockLabel.setText(LocalDateTime.now().format(f));
             screens.get(current).tick();          // the visible screen updates its running timers
+            alarms.check();                        // rings when a game reaches the alarm time (any screen)
             secondsCounter++;
+            if (secondsCounter % 15 == 1) alarms.reload();   // reads the running games again
             if (secondsCounter % 15 == 0) screens.get(current).autoRefresh();   // keeps two counters in step
             if (secondsCounter % 30 == 0) refreshNotifications();
             if (secondsCounter % 1800 == 10) startAutomaticBackup();   // 10 s after login, then every 30 minutes
@@ -308,7 +324,8 @@ public class MainFrame extends JFrame {
         bar.setFloatable(false);
         bar.setBackground(Theme.SIDEBAR);
         bar.setBorder(new EmptyBorder(4, 10, 4, 10));
-        bar.add(toolButton("Dashboard", e -> showScreen(DASHBOARD)));
+        if (user.canViewDashboard()) bar.add(toolButton("Dashboard", e -> showScreen(DASHBOARD)));
+        bar.add(toolButton("Tables", e -> showScreen(TABLES)));
         bar.add(toolButton("New Customer", e -> newCustomer()));
         bar.add(toolButton("New Booking", e -> showScreen(BOOKINGS)));
         bar.add(toolButton("Billing", e -> showScreen(BILLING)));

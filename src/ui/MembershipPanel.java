@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Screen 7 - memberships. "Sell Membership" sells a plan (Monthly / Quarterly / Yearly) with payment;
+ * Screen 7 - memberships. "Sell Membership" sells a plan (Silver / Gold / Platinum) with payment;
  * a member gets the plan's discount on every game until the end date.
  */
 public class MembershipPanel extends ScreenPanel {
@@ -34,7 +34,7 @@ public class MembershipPanel extends ScreenPanel {
         top.add(Theme.button("Sell Membership", Theme.GREEN, e -> sell()));
         if (frame.getUser().canCorrectFinancialRecords()) top.add(Theme.button("Cancel Membership", Theme.RED, e -> cancelMembership()));
         top.add(Theme.button("Refresh", Theme.NEUTRAL, e -> refresh()));
-        add(header("Membership", "Sell Monthly, Quarterly or Yearly plans; members get a discount on every game",
+        add(header("Membership", "Sell Silver, Gold or Platinum plans; members get a discount on every game",
                 top.toArray(new Component[0])), BorderLayout.NORTH);
 
         Theme.styleTable(table);

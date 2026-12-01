@@ -29,6 +29,7 @@ public class SchemaMigrator {
             "V002__checkout_discounts_split_payments.sql",
             "V003__memberships_and_food.sql",
             "V004__expense_history_and_backups.sql",
+            "V005__plan_names.sql",
     };
 
     private static final String LOCK = "cue147_schema_update";

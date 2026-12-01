@@ -50,7 +50,7 @@ public class UiSmokeTest {
 
         SwingUtilities.invokeAndWait(Theme::install);
         String[] ownerScreens = {"Dashboard", "Tables", "Customers", "Bookings", "Billing", "Membership", "Expenses", "Reports", "Staff", "Settings"};
-        String[] staffScreens = {"Dashboard", "Tables", "Customers", "Bookings", "Billing", "Membership", "Staff"};
+        String[] staffScreens = {"Tables", "Customers", "Bookings", "Billing", "Membership", "Staff"};
         check("The app has a version number and a window icon", !util.AppInfo.getVersion().isEmpty() && util.AppInfo.icons().size() == 7);
 
         Set<String> owner = openAllScreens("owner", "owner123", ownerScreens);
@@ -59,9 +59,12 @@ public class UiSmokeTest {
         check("Owner sees Maintenance and Remove Table on Tables", owner.contains("Maintenance") && owner.contains("Remove Table"));
         check("Owner sees Cancel Bill and Change Method on Billing", owner.contains("Cancel Bill") && owner.contains("Change Method"));
         check("Owner sees Reopen Game", owner.contains("Reopen Game"));
+        check("Owner gets the Dashboard", owner.contains("   Dashboard") && owner.contains("Generate Bill"));
 
         Set<String> staff = openAllScreens("staff", "staff123", staffScreens);
-        check("Staff: the 7 allowed screens open without an error", true);
+        check("Staff: the 6 allowed screens open without an error", true);
+        check("Staff does NOT get the Dashboard (it shows revenue, expenses and profit)",
+                !staff.contains("   Dashboard") && !staff.contains("Dashboard") && !staff.contains("Generate Bill"));
         check("Staff does NOT get Expenses buttons", !staff.contains("Edit") && !staff.contains("Delete") && !staff.contains("View Voucher"));
         check("Staff does NOT get Maintenance / Remove Table", !staff.contains("Maintenance") && !staff.contains("Remove Table") && !staff.contains("Add Table"));
         check("Staff does NOT get Cancel Bill / Change Method", !staff.contains("Cancel Bill") && !staff.contains("Change Method"));

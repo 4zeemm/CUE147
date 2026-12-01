@@ -34,6 +34,8 @@ public abstract class User {
     public abstract boolean canManageExpenses();
     public abstract boolean canViewReports();
     public abstract boolean canManageStaff();
+    /** The dashboard shows revenue, expenses and profit, so only the owner sees it. */
+    public abstract boolean canViewDashboard();
     /** Cancel or refund a bill, change a payment method, cancel an old game. */
     public abstract boolean canCorrectFinancialRecords();
 
