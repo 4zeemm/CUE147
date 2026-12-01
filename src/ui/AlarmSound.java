@@ -6,12 +6,22 @@ import javax.sound.sampled.SourceDataLine;
 import java.awt.Toolkit;
 
 /**
- * Plays a loud "beep-beep-beep" again and again until stop() is called.
- * The sound is made by the program itself (a sine wave), so no sound file is needed.
- * It plays on its own thread, so the screen never freezes.
+ * Plays an alarm sound again and again until stop() is called.
+ * The sound is made by the program itself (no sound file is needed), on its own thread,
+ * so the screen never freezes.
+ *
+ * Two sounds:
+ *   BELL    - an old alarm clock: a metal bell hit 25 times a second ("brrrring"), then a short pause
+ *   DIGITAL - a digital alarm clock: four fast high beeps, then a short pause
  */
 public class AlarmSound {
-    private static final int SAMPLE_RATE = 44100;
+    public enum Style { BELL, DIGITAL }
+
+    /** The sound the counter plays. */
+    public static Style style = Style.DIGITAL;
+
+    static final int SAMPLE_RATE = 44100;
+    static final AudioFormat FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
     private static int ringing;            // how many alarm windows are open right now
     private static Thread player;
 
@@ -37,20 +47,11 @@ public class AlarmSound {
     }
 
     private static void playUntilStopped() {
-        byte[] beep = tone(1000, 180);       // 1000 Hz for 0.18 seconds
-        byte[] gap = new byte[SAMPLE_RATE * 2 * 120 / 1000];      // 0.12 seconds of silence
-        byte[] pause = new byte[SAMPLE_RATE * 2 * 600 / 1000];    // 0.6 seconds of silence
-        AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
-        try (SourceDataLine line = AudioSystem.getSourceDataLine(format)) {
-            line.open(format);
+        byte[] sound = pattern(style);
+        try (SourceDataLine line = AudioSystem.getSourceDataLine(FORMAT)) {
+            line.open(FORMAT);
             line.start();
-            while (isRinging()) {
-                for (int i = 0; i < 3; i++) {        // beep-beep-beep, then a short pause
-                    line.write(beep, 0, beep.length);
-                    line.write(gap, 0, gap.length);
-                }
-                line.write(pause, 0, pause.length);
-            }
+            while (isRinging()) line.write(sound, 0, sound.length);   // one pattern is about 1.5 seconds
             line.drain();
         } catch (Exception e) {
             // no sound card or speaker: use the simple system beep instead
@@ -61,15 +62,59 @@ public class AlarmSound {
         }
     }
 
-    /** A sine wave: 16-bit samples, little-endian, at 80% volume. */
-    private static byte[] tone(int hertz, int millis) {
-        int samples = SAMPLE_RATE * millis / 1000;
-        byte[] data = new byte[samples * 2];
-        for (int i = 0; i < samples; i++) {
-            short value = (short) (Math.sin(2 * Math.PI * hertz * i / SAMPLE_RATE) * 0.8 * Short.MAX_VALUE);
+    /** One round of the alarm (16-bit samples, little-endian). Played again and again. */
+    static byte[] pattern(Style s) {
+        double[] wave = s == Style.BELL ? bell() : digital();
+        byte[] data = new byte[wave.length * 2];
+        for (int i = 0; i < wave.length; i++) {
+            double v = Math.tanh(wave[i] * 1.6) * 0.95;          // makes it loud but never "cracks"
+            short value = (short) (v * Short.MAX_VALUE);
             data[2 * i] = (byte) value;
             data[2 * i + 1] = (byte) (value >> 8);
         }
         return data;
     }
+
+    /** Alarm-clock bell: 1.1 s of fast bell hits, 0.4 s quiet. */
+    private static double[] bell() {
+        double[] w = new double[seconds(1.5)];
+        int ringEnd = seconds(1.1);
+        double hitEvery = 1.0 / 25;                               // the hammer hits the bell 25 times a second
+        for (int i = 0; i < ringEnd; i++) {
+            double t = (double) i / SAMPLE_RATE;
+            double sinceHit = t % hitEvery;
+            double hit = Math.exp(-sinceHit / 0.012);                 // each hit fades quickly
+            double metal = Math.sin(2 * Math.PI * 1480 * t)           // a bell has several tones at once
+                    + 0.6 * Math.sin(2 * Math.PI * 2220 * t)
+                    + 0.35 * Math.sin(2 * Math.PI * 3530 * t);
+            w[i] = 0.55 * hit * metal * fade(i, ringEnd);
+        }
+        return w;
+    }
+
+    /** Digital alarm clock: beep-beep-beep-beep (high and sharp), 0.5 s quiet. */
+    private static double[] digital() {
+        double[] w = new double[seconds(1.1)];
+        int beep = seconds(0.09), gap = seconds(0.06);
+        for (int b = 0; b < 4; b++) {
+            int from = b * (beep + gap);
+            for (int i = 0; i < beep; i++) {
+                double t = (double) i / SAMPLE_RATE;
+                // a square-like wave sounds like a real buzzer (a pure sine wave sounds soft)
+                double tone = Math.sin(2 * Math.PI * 2000 * t) + Math.sin(2 * Math.PI * 6000 * t) / 3;
+                w[from + i] = 0.8 * tone * fade(i, beep);
+            }
+        }
+        return w;
+    }
+
+    /** Softens the first and last 3 ms of a sound, so it does not click. */
+    private static double fade(int i, int length) {
+        int edge = seconds(0.003);
+        if (i < edge) return (double) i / edge;
+        if (i > length - edge) return Math.max(0, (double) (length - i) / edge);
+        return 1;
+    }
+
+    private static int seconds(double s) { return (int) (s * SAMPLE_RATE); }
 }

@@ -163,7 +163,8 @@ Phase 5: UI polish (FlatLaf, dashboard), installers and GitHub Actions.
 - After the phases (Dec 2026): staff do NOT get the Dashboard (`User.canViewDashboard`, staff start on Tables).
   Game timer is set MANUALLY per game (no automatic timer): Timer list in Start Game, Timer button / Set Timer on a
   running game, "Set new timer" in the alarm window. Stored in `sessions.timer_ends_at` (V006, NULL = no timer).
-  Rules `service.GameAlarm`, ringing `ui.GameAlarmWatcher` (MainFrame clock, any screen) + `ui.AlarmSound`.
+  Rules `service.GameAlarm`, ringing `ui.GameAlarmWatcher` (MainFrame clock, any screen) + `ui.AlarmSound`
+  (generated sound; the owner chose the DIGITAL beep-beep-beep-beep; BELL also exists).
   Test programs run with `-Dcue147.noAlarm=true`. Plans renamed Silver/Gold/Platinum (V005), names editable in Settings.
   Table cards show today's next booking (`service.BookingSignal`: amber blink 30 min before, red at booking time).
 - The code started as a first-year student project: keep it readable and explainable, no clever tricks.
