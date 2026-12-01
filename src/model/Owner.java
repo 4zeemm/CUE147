@@ -13,5 +13,6 @@ public class Owner extends User {
     @Override public boolean canViewReports() { return true; }
     @Override public boolean canManageStaff() { return true; }
     @Override public boolean canViewDashboard() { return true; }
+    @Override public boolean canUseFromHome() { return true; }
     @Override public boolean canCorrectFinancialRecords() { return true; }
 }

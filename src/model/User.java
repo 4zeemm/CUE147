@@ -36,6 +36,8 @@ public abstract class User {
     public abstract boolean canManageStaff();
     /** The dashboard shows revenue, expenses and profit, so only the owner sees it. */
     public abstract boolean canViewDashboard();
+    /** Owners and partners may log in from home; staff only on the club network. */
+    public abstract boolean canUseFromHome();
     /** Cancel or refund a bill, change a payment method, cancel an old game. */
     public abstract boolean canCorrectFinancialRecords();
 

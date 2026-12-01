@@ -83,7 +83,46 @@ The server is the computer that stays on during opening hours (for example the c
 Every other computer (staff PCs, the owner's Mac): start CUE 147, open **Database settings**, enter the server's address
 (for example `192.168.1.20`), user `cue147_app` and the password, press **Test Connection**, then **Save**.
 
-Never open port 3306 to the internet. For access from outside the club use a remote-desktop tool or a private VPN.
+Never open port 3306 to the internet. Access from home goes through Tailscale (next section).
+
+## Using CUE 147 from home (owner and partners)
+The data stays on the club server. The owner and partners reach it from home through **Tailscale**, a free private
+network app: only devices you approve can connect, and nothing is opened to the internet.
+**Staff can only use CUE 147 at the club** (see "What keeps staff at the club" below).
+
+**A. On the club server (once)**
+1. Install Tailscale from tailscale.com/download and sign in with the owner's account (Google, Microsoft or Apple login).
+2. Tailscale icon (near the clock) > **Settings** > turn on **Run unattended**, so it keeps working when nobody is logged in.
+3. In the Tailscale admin page (login.tailscale.com > Machines) open the server > **Disable key expiry**,
+   otherwise you would have to sign in on the server again every few months.
+4. Note the server's Tailscale name (for example `club-server`) or its Tailscale address (`100.x.y.z`).
+5. Let Tailscale devices reach MySQL. Windows PowerShell as administrator:
+   `New-NetFirewallRule -DisplayName "MySQL for CUE 147 (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 3306 -RemoteAddress 100.64.0.0/10 -Action Allow`
+6. In MySQL's settings file `my.ini` (Windows: `C:\ProgramData\MySQL\MySQL Server 8.4\my.ini`), under `[mysqld]` add
+   the line `skip_name_resolve=ON`, then restart the MySQL service. MySQL then sees each computer's address,
+   which CUE 147 uses to tell the club network apart from home.
+
+**B. On your laptop and each partner's laptop**
+1. Install Tailscale and sign in. Partners: the owner shares the club server with them
+   (admin page > Machines > the server > **Share...**), so they can reach only that one computer.
+2. Install CUE 147 (Windows .msi or Mac .dmg).
+3. Login screen > **Database settings**: server = the Tailscale name or `100.x.y.z` address from A4, user `cue147_app`,
+   the password, **Test Connection**, **Save**. This works at home and at the club.
+
+**C. Partner logins**
+The owner adds each partner on the **Staff** screen with role **Owner** (their own username and password).
+Partners then see everything the owner sees: dashboard, reports, expenses and settings.
+Switch a login off on the same screen when someone leaves.
+
+**What keeps staff at the club**
+- Staff computers never get Tailscale, so from home they cannot reach the server at all.
+- On top of that, CUE 147 refuses a **staff** login unless the computer is on the club network
+  (MySQL sees a club address such as `192.168.1.25`). From home a staff member sees
+  "Staff accounts can only be used at the club." Owner logins work from everywhere.
+- Club PCs use the server's normal club address (for example `192.168.1.20`), **not** the Tailscale address.
+
+If the club internet or the server is off, home access stops until it is back; the club computers keep working
+on the club network.
 
 ## Moving existing data to the club server
 1. On the old computer: `./backup-db.sh` (makes `backups/cue147-DATE.sql`). Copy that file to the server.

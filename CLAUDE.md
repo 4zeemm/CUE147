@@ -166,5 +166,8 @@ Phase 5: UI polish (FlatLaf, dashboard), installers and GitHub Actions.
   Rules `service.GameAlarm`, ringing `ui.GameAlarmWatcher` (MainFrame clock, any screen) + `ui.AlarmSound`
   (generated sound; the owner chose the DIGITAL beep-beep-beep-beep; BELL also exists).
   Test programs run with `-Dcue147.noAlarm=true`. Plans renamed Silver/Gold/Platinum (V005), names editable in Settings.
+  Remote access: club server + Tailscale for owner/partners (README "Using CUE 147 from home"). Staff logins are
+  refused unless MySQL sees a club address (`service.ClubNetwork`, `UserDAO.connectionAddress`, `User.canUseFromHome`).
+  Partners = users with role OWNER.
   Table cards show today's next booking (`service.BookingSignal`: amber blink 30 min before, red at booking time).
 - The code started as a first-year student project: keep it readable and explainable, no clever tricks.

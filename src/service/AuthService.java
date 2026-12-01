@@ -45,6 +45,14 @@ public class AuthService {
         if (!user.isActive()) {
             throw new BusinessException("This account has been deactivated. Please contact the owner.");
         }
+        // staff work only at the club; the owner and partners may also log in from home (through Tailscale)
+        if (!user.canUseFromHome()) {
+            String address = userDAO.connectionAddress();
+            if (!ClubNetwork.isClubAddress(address)) {
+                throw new BusinessException("Staff accounts can only be used at the club.\n"
+                        + "Please log in on a club computer, or ask the owner.\n\n(This computer connects from " + address + ".)");
+            }
+        }
         return user;
     }
 

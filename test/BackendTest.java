@@ -61,6 +61,9 @@ public class BackendTest {
         check("Same password gives different hashes (salt)", !auth.hashPassword("abc123").equals(auth.hashPassword("abc123")));
         auth.addUser("riya", "Riya Counter", "riya1234", "STAFF");
         check("New staff user can log in", auth.login("riya", "riya1234") instanceof Staff);
+        String address = new UserDAO().connectionAddress();
+        check("MySQL reports this computer's address (" + address + "), and it counts as the club", ClubNetwork.isClubAddress(address));
+        check("Owners may log in from home, staff only at the club", owner.canUseFromHome() && !staff.canUseFromHome());
         new UserDAO().setActive(auth.login("riya", "riya1234").getId(), false);
         check("Deactivated user cannot log in", fails(() -> auth.login("riya", "riya1234")));
         check("Short password is rejected", fails(() -> auth.addUser("x1", "X", "123", "STAFF")));

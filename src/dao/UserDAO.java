@@ -46,6 +46,19 @@ public class UserDAO {
         return list;
     }
 
+    /**
+     * The address of THIS computer as the database server sees it, for example "192.168.1.25",
+     * "100.101.5.7" (Tailscale) or "localhost". USER() returns "cue147_app@192.168.1.25".
+     */
+    public String connectionAddress() throws SQLException {
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement("SELECT SUBSTRING_INDEX(USER(), '@', -1)");
+             ResultSet rs = ps.executeQuery()) {
+            rs.next();
+            return rs.getString(1);
+        }
+    }
+
     public int countUsers() throws SQLException {
         try (Connection con = DBConnection.getConnection();
              PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM users");
