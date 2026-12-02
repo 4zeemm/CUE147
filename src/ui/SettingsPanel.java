@@ -18,6 +18,8 @@ import java.awt.*;
 import java.math.BigDecimal;
 import java.sql.SQLException;
 import java.util.List;
+import java.time.format.DateTimeFormatter;
+import exception.BusinessException;
 import exception.InvalidInputException;
 import util.AppSettings;
 import util.Validator;
@@ -57,6 +59,14 @@ public class SettingsPanel extends ScreenPanel {
     private final JCheckBox autoBackupBox = Theme.checkBox("Make a backup automatically once a day");
     private final JLabel lastBackupLabel = Theme.label("-", Theme.BOLD, Theme.TEXT);
     private final JLabel folderInfoLabel = Theme.label("-", Theme.SMALL, Theme.MUTED);
+
+    // Start Fresh tab
+    private final dao.CleanupDAO cleanupDAO = new dao.CleanupDAO();
+    private final service.CleanupService cleanupService = new service.CleanupService();
+    private final JLabel freshCountsLabel = Theme.label("-", Theme.BOLD, Theme.TEXT);
+    private final JCheckBox freshCustomersBox = Theme.checkBox("Also delete all customers (walk-in guests stay)");
+    private final DefaultTableModel deletedModel = Theme.tableModel("Bill", "Customer", "Amount", "Was", "Deleted on", "By", "Reason");
+    private final JTable deletedTable = new JTable(deletedModel);
 
     private final PriceDAO priceDAO = new PriceDAO();
     private final BillingCalculator calculator = new BillingCalculator();
@@ -101,6 +111,7 @@ public class SettingsPanel extends ScreenPanel {
         tabs.addTab("Membership Plans", plansTab());
         tabs.addTab("Food & Drinks Menu", menuTab());
         tabs.addTab("Backups", backupTab());
+        tabs.addTab("Start Fresh", freshTab());
         add(tabs, BorderLayout.CENTER);
         loadClubValues();
         loadAppearance();
@@ -349,6 +360,7 @@ public class SettingsPanel extends ScreenPanel {
     @Override
     public void refresh() {
         loadBackupInfo();
+        loadFreshInfo();
         loadStaff();
         loadPlans();
         loadMenu();
@@ -714,6 +726,79 @@ public class SettingsPanel extends ScreenPanel {
                     util.AppLogger.error("Restore failed", cause);
                     Theme.error(SettingsPanel.this, "The restore failed:\n" + cause.getMessage()
                             + "\n\nThe safety backup made just before is in the backup folder.");
+                }
+            }
+        }.execute();
+    }
+
+    // ---------------- Start Fresh (delete the demo history; list of deleted bills) ----------------
+
+    private JPanel freshTab() {
+        freshCustomersBox.setName("freshCustomers");
+        Theme.styleTable(deletedTable);
+        JPanel form = Theme.panel(new GridBagLayout());
+        Theme.addRow(form, 0, "", Theme.label("<html><b>Start fresh</b> deletes ALL bills, games, payments, food & drinks orders, "
+                + "membership sales, bookings and expenses - for example the demo data before the club opens.<br>"
+                + "Kept: tables, prices, membership plans, menu, Billed-by names and logins. "
+                + "A backup is made first (Settings &gt; Backups can bring everything back).</html>", Theme.BODY, Theme.TEXT));
+        Theme.addRow(form, 1, "Now in the database", freshCountsLabel);
+        Theme.addRow(form, 2, "", freshCustomersBox);
+        JScrollPane sp = Theme.scroll(deletedTable);
+        sp.setPreferredSize(new Dimension(0, 160));
+        Theme.addRow(form, 3, "Deleted bills", sp);
+        return tab(form, Theme.button("Start Fresh...", new Color(0x7A1F1F), e -> startFresh()));
+    }
+
+    private void loadFreshInfo() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (java.util.Map.Entry<String, Integer> e : cleanupDAO.historyCounts().entrySet()) {
+                if (sb.length() > 0) sb.append(",  ");
+                sb.append(e.getValue()).append(' ').append(e.getKey().toLowerCase());
+            }
+            freshCountsLabel.setText(sb.toString());
+            deletedModel.setRowCount(0);
+            DateTimeFormatter f = DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm");
+            for (Object[] r : cleanupDAO.deletedBills()) {
+                deletedModel.addRow(new Object[]{r[0], r[2], Theme.money((BigDecimal) r[4]), r[5],
+                        ((java.time.LocalDateTime) r[6]).format(f), r[7], r[8]});
+            }
+        } catch (SQLException e) {
+            freshCountsLabel.setText("-");
+        }
+    }
+
+    /** Deletes all history after two clear confirmations (the second one: typing DELETE). */
+    private void startFresh() {
+        boolean customers = freshCustomersBox.isSelected();
+        if (!Theme.confirm(this, "Start fresh?\n\nThis DELETES all bills, games, payments, food & drinks orders,\n"
+                + "membership sales, bookings and expenses" + (customers ? ", and ALL CUSTOMERS" : "") + ".\n"
+                + "Reports start again from zero.\n\nA backup is made first. Make sure nobody else is using CUE 147 right now.", "Start Fresh")) return;
+        String typed = JOptionPane.showInputDialog(this, "Type DELETE to delete all history:", "Start Fresh", JOptionPane.WARNING_MESSAGE);
+        if (typed == null || !typed.trim().equals("DELETE")) {
+            Theme.info(this, "Nothing was deleted.", "Start Fresh");
+            return;
+        }
+        setCursor(Cursor.getPredefinedCursor(Cursor.WAIT_CURSOR));
+        frame.setStatus("Deleting the history...");
+        new SwingWorker<java.io.File, Void>() {
+            @Override protected java.io.File doInBackground() throws Exception {
+                return cleanupService.startFresh(frame.getUser(), customers);
+            }
+            @Override protected void done() {
+                setCursor(Cursor.getDefaultCursor());
+                try {
+                    java.io.File backup = get();
+                    loadFreshInfo();
+                    showBackupStatus();
+                    frame.refreshNotifications();
+                    frame.setStatus("Started fresh");
+                    Theme.info(SettingsPanel.this, "All history is deleted. CUE 147 starts from zero.\n\n"
+                            + "The old data is saved in the backup:\n" + backup.getAbsolutePath(), "Start Fresh");
+                } catch (Exception e) {
+                    Throwable cause = e.getCause() == null ? e : e.getCause();
+                    if (!(cause instanceof BusinessException)) util.AppLogger.error("Start fresh failed", cause);
+                    Theme.error(SettingsPanel.this, "Nothing was deleted:\n" + cause.getMessage());
                 }
             }
         }.execute();

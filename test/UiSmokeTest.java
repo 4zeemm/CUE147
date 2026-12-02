@@ -57,7 +57,8 @@ public class UiSmokeTest {
         check("Owner: all 10 screens open without an error", true);
         check("Owner sees Edit, Delete, Export on Expenses", owner.contains("Edit") && owner.contains("Delete") && owner.contains("View Voucher"));
         check("Owner sees Maintenance and Remove Table on Tables", owner.contains("Maintenance") && owner.contains("Remove Table"));
-        check("Owner sees Cancel Bill and Change Method on Billing", owner.contains("Cancel Bill") && owner.contains("Change Method"));
+        check("Owner sees Cancel Bill, Change Method and Delete Bill on Billing", owner.contains("Cancel Bill") && owner.contains("Change Method") && owner.contains("Delete Bill"));
+        check("Owner sees Start Fresh in Settings", owner.contains("Start Fresh..."));
         check("Owner sees Reopen Game", owner.contains("Reopen Game"));
         check("Owner gets the Dashboard", owner.contains("   Dashboard") && owner.contains("Generate Bill"));
 
@@ -67,7 +68,8 @@ public class UiSmokeTest {
                 !staff.contains("   Dashboard") && !staff.contains("Dashboard") && !staff.contains("Generate Bill"));
         check("Staff does NOT get Expenses buttons", !staff.contains("Edit") && !staff.contains("Delete") && !staff.contains("View Voucher"));
         check("Staff does NOT get Maintenance / Remove Table", !staff.contains("Maintenance") && !staff.contains("Remove Table") && !staff.contains("Add Table"));
-        check("Staff does NOT get Cancel Bill / Change Method", !staff.contains("Cancel Bill") && !staff.contains("Change Method"));
+        check("Staff does NOT get Cancel Bill / Change Method / Delete Bill / Start Fresh", !staff.contains("Cancel Bill") && !staff.contains("Change Method")
+                && !staff.contains("Delete Bill") && !staff.contains("Start Fresh..."));
         check("Staff still gets Reopen Game, Checkout / Pay and Start Game", staff.contains("Reopen Game") && staff.contains("Checkout / Pay"));
 
         System.out.println(passed + " passed, " + failed + " failed");

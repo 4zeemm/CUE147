@@ -439,7 +439,7 @@ public class BackendTest {
 
         // ---------- checkout: discounts, split payments, Billed by ----------
         check("The test database is at the newest version", database.SchemaMigrator.migrate() == database.SchemaMigrator.latestVersion()
-                && database.SchemaMigrator.latestVersion() == 6);
+                && database.SchemaMigrator.latestVersion() == 7);
         StaffMemberDAO staffDAO = new StaffMemberDAO();
         check("The Billed-by list starts with the names of the login accounts",
                 staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Club Owner")) && staffDAO.findActive().stream().anyMatch(m -> m.getName().equals("Counter Staff")));
@@ -651,6 +651,53 @@ public class BackendTest {
         check("A file that is not a CUE 147 backup is refused", throwsType(() -> backups.restore(notABackup), BusinessException.class)
                 && before.equals(rowCounts(tablesToCompare)));
         notABackup.delete();
+
+        // ---------- deleting bills and starting fresh (owner only) ----------
+        CleanupService cleanup = new CleanupService();
+        CleanupDAO cleanupDAO = new CleanupDAO();
+        String todayPrefix = "CUE" + LocalDate.now().toString().replace("-", "") + "-";
+        Bill newest = billDAO.search("", false).stream().filter(b -> b.getBillNumber().startsWith(todayPrefix))
+                .max(java.util.Comparator.comparing(Bill::getBillNumber)).get();
+        check("Staff cannot delete a bill", throwsType(() -> cleanup.deleteBill(newest, staff, "demo"), BusinessException.class));
+        check("A reason is needed to delete a bill", throwsType(() -> cleanup.deleteBill(newest, owner, "  "), InvalidInputException.class));
+        int billsBeforeDelete = billDAO.search("", false).size();
+        cleanup.deleteBill(newest, owner, "demo bill");
+        check("The owner deletes a bill: it is gone from the bill history", billDAO.search("", false).size() == billsBeforeDelete - 1
+                && billDAO.search(newest.getBillNumber(), false).isEmpty());
+        check("Its payments are deleted too", rowCount("SELECT COUNT(*) FROM payments WHERE bill_id = " + newest.getId()) == 0);
+        Object[] logged = cleanupDAO.deletedBills().get(0);
+        check("The deleted bill is listed with who deleted it and why", logged[0].equals(newest.getBillNumber())
+                && logged[7].equals(owner.getFullName()) && logged[8].equals("demo bill"));
+        check("Deleting the same bill again is refused", throwsType(() -> cleanup.deleteBill(newest, owner, "again"), BusinessException.class));
+        int nextGame = sessions.startSession(find(tableDAO, "Pool Table 2"), customerDAO.findById(arunId), staff);
+        Bill nextBillAfterDelete = sessions.endSession(nextGame, LocalDateTime.now(), staff);
+        check("After a delete the next bill gets a NEW number (" + nextBillAfterDelete.getBillNumber() + "), never the deleted one",
+                nextBillAfterDelete.getBillNumber().compareTo(newest.getBillNumber()) > 0);
+
+        int running = sessions.startSession(find(tableDAO, "Pool Table 2"), customerDAO.findById(arunId), staff);
+        check("Start fresh is refused while a game is running", throwsType(() -> cleanup.startFresh(owner, false), BusinessException.class));
+        sessions.endSession(running, LocalDateTime.now(), staff);
+        check("Staff cannot start fresh", throwsType(() -> cleanup.startFresh(staff, false), BusinessException.class));
+        int customersBefore = cleanupDAO.historyCounts().get("Customers");
+        int backupsBefore = backups.listBackups().size();
+        File freshBackup = cleanup.startFresh(owner, false);
+        java.util.Map<String, Integer> afterFresh = cleanupDAO.historyCounts();
+        check("Start fresh deletes all bills, games, membership sales, bookings and expenses " + afterFresh,
+                afterFresh.get("Bills") == 0 && afterFresh.get("Games") == 0 && afterFresh.get("Membership sales") == 0
+                        && afterFresh.get("Bookings") == 0 && afterFresh.get("Expenses") == 0 && cleanupDAO.deletedBills().isEmpty());
+        check("Start fresh keeps the customers when the box is not ticked", afterFresh.get("Customers") == customersBefore && customersBefore > 0);
+        check("Start fresh keeps the setup: tables, prices, plans, menu, logins",
+                !tableDAO.findAll().isEmpty() && new MembershipPlanDAO().findAll().size() == 3 && !new MenuItemDAO().findAll().isEmpty()
+                        && auth.login("owner", "owner123") != null);
+        check("A backup is made before starting fresh", freshBackup.isFile() && freshBackup.length() > 0
+                && rowCount("SELECT COUNT(*) FROM backup_log WHERE kind = 'BEFORE_START_FRESH'") == 1);
+        check("Revenue starts from zero again", billDAO.revenueBetween(LocalDate.now(), LocalDate.now()).signum() == 0);
+        int firstGame = sessions.startSession(find(tableDAO, "Pool Table 2"), customerDAO.findById(arunId), staff);
+        check("After starting fresh the app works: a new game and bill", sessions.endSession(firstGame, LocalDateTime.now(), staff) != null);
+        cleanup.startFresh(owner, true);
+        check("Start fresh with the box ticked also deletes the customers (walk-in guests stay)",
+                cleanupDAO.historyCounts().get("Customers") == 0 && customerDAO.findAll().stream().anyMatch(Customer::isWalkIn));
+        customerDAO.add(new Customer("Arun Kumar", "9876543210", Customer.MEN));   // the restart test that runs next needs a customer
         AppSettings.resetAll();
 
         System.out.println(passed + " passed, " + failed + " failed");
@@ -687,6 +734,14 @@ public class BackendTest {
     }
 
     /** "customers=4 bills=9 ..." - used to compare the whole database before and after a restore. */
+    /** The number from a COUNT(*) query. */
+    static int rowCount(String sql) throws SQLException {
+        try (Connection con = DBConnection.getConnection(); Statement st = con.createStatement(); java.sql.ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
     static String rowCounts(String[] tables) throws SQLException {
         StringBuilder sb = new StringBuilder();
         try (Connection con = DBConnection.getConnection(); Statement st = con.createStatement()) {
@@ -710,7 +765,7 @@ public class BackendTest {
     /** Empties the transaction tables of the TEST database so every test run starts clean. */
     static void cleanTestDatabase() throws SQLException {
         try (Connection con = DBConnection.getConnection(); Statement st = con.createStatement()) {
-            for (String table : new String[]{"payment_parts", "payments", "order_items", "bills", "sessions", "bookings", "expense_changes", "expenses", "backup_log",
+            for (String table : new String[]{"deleted_bills", "payment_parts", "payments", "order_items", "bills", "sessions", "bookings", "expense_changes", "expenses", "backup_log",
                     "memberships", "menu_items", "staff_shifts", "staff_members", "users"}) {
                 st.executeUpdate("DELETE FROM " + table);
             }

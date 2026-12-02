@@ -21,6 +21,7 @@ public class BillingPanel extends ScreenPanel {
     private final BillDAO billDAO = new BillDAO();
     private final BillService billService = new BillService();
     private final SessionService sessionService = new SessionService();
+    private final service.CleanupService cleanupService = new service.CleanupService();
     private final DefaultTableModel model = Theme.tableModel("Bill No", "Date", "Customer", "Table", "Duration", "Amount", "Payment", "Method", "Billed by");
     private final JTable table = new JTable(model);
     private final List<Bill> shown = new ArrayList<>();
@@ -100,11 +101,12 @@ public class BillingPanel extends ScreenPanel {
         row1.add(Theme.button("View / Print Bill", Theme.BLUE, e -> viewBill()));
         // corrections: everybody may reopen a game, only the owner may cancel / refund or change a payment method
         boolean owner = frame.getUser().canCorrectFinancialRecords();
-        JPanel row2 = Theme.panel(new GridLayout(1, owner ? 3 : 1, 8, 0));
+        JPanel row2 = Theme.panel(new GridLayout(1, owner ? 4 : 1, 8, 0));
         row2.add(Theme.button("Reopen Game", Theme.AMBER, e -> reopenGame()));
         if (owner) {
             row2.add(Theme.button("Cancel Bill", Theme.RED, e -> cancelBill()));
             row2.add(Theme.button("Change Method", Theme.NEUTRAL, e -> changeMethod()));
+            row2.add(Theme.button("Delete Bill", new Color(0x7A1F1F), e -> deleteBill()));
         }
         for (JPanel row : new JPanel[]{row1, row2}) {
             for (Component c : row.getComponents()) {
@@ -220,6 +222,33 @@ public class BillingPanel extends ScreenPanel {
             refresh();
             frame.refreshNotifications();
             frame.setStatus("Bill " + b.getBillNumber() + (b.isPaid() ? " refunded" : " cancelled"));
+        } catch (ClubException e) {
+            Theme.error(this, e.getMessage());
+        } catch (SQLException e) {
+            showDbError(e);
+        }
+    }
+
+    /**
+     * Owner only: deletes a bill completely (for example a demo bill, or one made by mistake).
+     * Unlike Cancel Bill, it disappears from the bill history and from every report.
+     */
+    private void deleteBill() {
+        Bill b = selectedBill();
+        if (b == null) { Theme.error(this, "Select a bill in the table first."); return; }
+        String reason = JOptionPane.showInputDialog(this,
+                "DELETE bill " + b.getBillNumber() + " (" + b.getCustomerName() + ", " + Theme.money(b.getFinalAmount()) + ", " + b.getPaymentLabel() + ")?\n\n"
+                + "It disappears from the bill history and from all reports and totals.\n"
+                + "Its game and food & drinks are deleted too. This cannot be undone.\n"
+                + "(Settings > Start Fresh keeps a list of deleted bills.)\n\n"
+                + "Why is it deleted? (for example: demo bill)", "Delete Bill", JOptionPane.WARNING_MESSAGE);
+        if (reason == null) return;
+        if (!Theme.confirm(this, "Delete bill " + b.getBillNumber() + " for good?", "Delete Bill")) return;
+        try {
+            cleanupService.deleteBill(b, frame.getUser(), reason);
+            refresh();
+            frame.refreshNotifications();
+            frame.setStatus("Bill " + b.getBillNumber() + " deleted");
         } catch (ClubException e) {
             Theme.error(this, e.getMessage());
         } catch (SQLException e) {

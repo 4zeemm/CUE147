@@ -45,8 +45,12 @@ public class BackupService {
             File dir = folder();
             if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create the backup folder " + dir);
             String base = prefix() + LocalDateTime.now().format(FILE_TIME);
-            File file = new File(dir, base + ".sql");
-            for (int n = 2; file.exists(); n++) file = new File(dir, base + "_" + n + ".sql");
+            // several backups in the same second get _2, _3 ...: always a HIGHER number than any backup of that second,
+            // so the newest backup also sorts as the newest (and is never removed as "old")
+            int highest = 0;
+            for (File f : listBackups()) if (timePart(f.getName()).equals(base)) highest = Math.max(highest, sameSecondNumber(f.getName()));
+            File file = new File(dir, highest == 0 ? base + ".sql" : base + "_" + (highest + 1) + ".sql");
+            for (int n = highest + 2; file.exists(); n++) file = new File(dir, base + "_" + n + ".sql");
             File temp = new File(dir, file.getName() + ".part");   // the real name appears only when the file is complete
             try (Connection con = DBConnection.getConnection();
                  Writer out = Files.newBufferedWriter(temp.toPath(), StandardCharsets.UTF_8)) {
@@ -89,9 +93,24 @@ public class BackupService {
     public List<File> listBackups() {
         File[] files = folder().listFiles((d, name) -> name.startsWith(prefix()) && name.endsWith(".sql"));
         List<File> list = new ArrayList<>(files == null ? List.of() : Arrays.asList(files));
-        list.sort(Comparator.comparing(File::getName));
+        // by time, then by the extra number of backups made in the same second (_2, _3 ... _10: as numbers, not as text)
+        list.sort(Comparator.comparing((File f) -> timePart(f.getName())).thenComparingInt(f -> sameSecondNumber(f.getName())));
         return list;
     }
+
+    /** "cue147_2026-12-02_14-05-09_3.sql" -> "cue147_2026-12-02_14-05-09". */
+    private static String timePart(String name) {
+        java.util.regex.Matcher m = SAME_SECOND.matcher(name);
+        return m.matches() ? m.group(1) : name;
+    }
+
+    /** "..._14-05-09.sql" -> 1, "..._14-05-09_3.sql" -> 3. */
+    private static int sameSecondNumber(String name) {
+        java.util.regex.Matcher m = SAME_SECOND.matcher(name);
+        return m.matches() && m.group(2) != null ? Integer.parseInt(m.group(2)) : 1;
+    }
+
+    private static final java.util.regex.Pattern SAME_SECOND = java.util.regex.Pattern.compile("^(.*_\\d{2}-\\d{2}-\\d{2})(?:_(\\d+))?\\.sql$");
 
     private void removeOldBackups() {
         List<File> all = listBackups();

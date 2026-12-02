@@ -108,7 +108,11 @@ Phase 5: UI polish (FlatLaf, dashboard), installers and GitHub Actions.
 
 - Layers: `ui` (Swing screens) -> `service` (business rules) -> `dao` (all SQL, PreparedStatement only) -> `database.DBConnection` -> MySQL 8.4.
 - Money is always `BigDecimal`. Billing rules live in `service.BillingCalculator`.
-- Never delete money records: bills and payments get a status (CANCELLED / REFUNDED) and a reason.
+- Never delete money records in normal work: bills and payments get a status (CANCELLED / REFUNDED) and a reason.
+  The ONLY exceptions (owner asked for them, Dec 2026, demo data before opening on 20 Dec): owner-only
+  "Delete Bill" (Billing) and "Start Fresh" (Settings) in `service.CleanupService` / `dao.CleanupDAO`;
+  deleted bills are listed in `deleted_bills` (V007); Start Fresh makes a BEFORE_START_FRESH backup first.
+  Bill numbers use MAX(number of the day, also deleted bills) + 1, never COUNT.
 - Build: Maven via the wrapper (`./mvnw package`, Windows `mvnw.cmd package`). Source stays in `src/`, tests in `test/`,
   resources in `resources/` (configured in pom.xml). Target Java 17 (`maven.compiler.release`).
 - Database settings: `database.DatabaseConfig` (file `~/.cue147/database.properties`, edited by the

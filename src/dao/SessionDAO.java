@@ -229,12 +229,24 @@ public class SessionDAO {
         }
     }
 
+    /**
+     * The next bill number of a day: CUE20261202-0001, -0002, ...
+     * It takes the HIGHEST number used that day (also by deleted bills) + 1, not the count of bills:
+     * after the owner deletes a bill, a count would give a number that already exists.
+     */
     private String nextBillNumber(Connection con, LocalDate day) throws SQLException {
-        try (PreparedStatement ps = con.prepareStatement("SELECT COUNT(*) FROM bills WHERE DATE(created_at) = ?")) {
-            ps.setDate(1, Date.valueOf(day));
+        String prefix = "CUE" + day.toString().replace("-", "") + "-";
+        String sql = "SELECT MAX(n) FROM ("
+                + " SELECT CAST(SUBSTRING(bill_number, ?) AS UNSIGNED) AS n FROM bills WHERE bill_number LIKE ?"
+                + " UNION ALL SELECT CAST(SUBSTRING(bill_number, ?) AS UNSIGNED) FROM deleted_bills WHERE bill_number LIKE ?) used";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, prefix.length() + 1);
+            ps.setString(2, prefix + "%");
+            ps.setInt(3, prefix.length() + 1);
+            ps.setString(4, prefix + "%");
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
-                return String.format("CUE%s-%04d", day.toString().replace("-", ""), rs.getInt(1) + 1);
+                return String.format("%s%04d", prefix, rs.getInt(1) + 1);    // MAX of nothing = NULL = 0
             }
         }
     }

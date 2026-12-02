@@ -1486,6 +1486,30 @@ public class GuiClickTest {
             return "Logged in again as owner";
         });
 
+        test("Billing", "Delete Bill (owner): a demo bill disappears from the history", "Bill gone from the list and MySQL; listed under Settings > Start Fresh", () -> {
+            User me = mainFrame().getUser();
+            SessionService ss = new SessionService();
+            GameTable free = tableDAO.findAll().stream().filter(t -> !t.isOccupied() && !t.isUnderMaintenance()).findFirst().get();
+            int game = ss.startSession(free, customerDAO.search("Rahul").get(0), me);
+            Bill demo = ss.endSession(game, me);
+            goTo("Billing");
+            BillingPanel bp3 = panel(BillingPanel.class);
+            JTable bt = all(bp3, JTable.class, true).get(0);
+            setText(field(all(bp3, JTextField.class, true).get(0)), "");
+            click(bp3, "Search");
+            selectRow(bt, rowWith(bt, demo.getBillNumber()));
+            click(bp3, "Delete Bill");
+            JDialog d = waitForDialog();
+            edt(() -> all(d, JTextField.class, false).get(0).setText("demo bill"));
+            answer("OK");
+            answer("Yes");
+            sleep(500);
+            check(billDAO.search(demo.getBillNumber(), false).isEmpty(), "the bill is still in MySQL");
+            boolean inList = onEdt(() -> { for (int r = 0; r < bt.getRowCount(); r++) if (demo.getBillNumber().equals(bt.getValueAt(r, 0))) return true; return false; });
+            check(!inList, "the bill is still in the list");
+            check(new CleanupDAO().deletedBills().get(0)[0].equals(demo.getBillNumber()), "not in the deleted-bills list");
+            return "Bill " + demo.getBillNumber() + " deleted (reason: demo bill); it is listed under deleted bills";
+        });
         // ================= LOGOUT / STAFF =================
         test("Logout", "Logout button, answer Yes", "Login window opens again", () -> {
             click(mainFrame(), "Logout"); answer("Yes");
